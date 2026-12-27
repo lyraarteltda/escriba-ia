@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Escriba IA — Maestros da IA</title>
+  <meta name="description" content="Grave a conversa com o cliente ou envie o áudio e receba o seu documento do Word preenchido. Cada resposta mostra o segundo da conversa de onde saiu.">
+  <meta name="theme-color" content="#1c1916">
+  <script src="gate-bootstrap.js"></script>
+  <link rel="preload" href="fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/old-standard-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://gate.maestrosdaia.com">
+  <link rel="preload" href="https://gate.maestrosdaia.com/v1/membership-gate.js" as="script">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-marca" viewBox="0 0 32 32"><path d="M2 16h4l1.8-4.4 2.6 9.6L13.2 6l3 19.4 2.6-13 2 5.6 1.4-2h2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="ponto" cx="28" cy="16" r="2.6"/></symbol>
+    <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11.3 11.7 20 3M16.5 6.5l2.5 2.5M14 9l2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-ajuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.9-2.6 2.4-2.6 4.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-sair" viewBox="0 0 24 24"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-membro" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.6 3 8.4 7 10 4-1.6 7-5.4 7-10V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-tela" viewBox="0 0 24 24"><path d="M3.5 5h17v11h-17zM9 20h6M12 16v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 10.5h2l1-2 2 4 1-2h2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-subir" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-tocar" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pausar" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-parar" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-lapis" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copiar" viewBox="0 0 24 24"><path d="M9 8h11v12H9zM15 8V4H4v12h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4.5 4.5V21H6zM14 3v5h4.5M9 12.5h6M9 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <!-- PORTARIA: o membro entra pelo gate compartilhado (n8n) -->
+  <div id="gate-screen" class="screen active">
+    <div class="portaria">
+      <section class="prancha-portaria" aria-hidden="true">
+        <div><div class="fuligem fuligem-alta"><canvas id="gate-traco"></canvas></div><canvas id="gate-fios" class="fios"></canvas>
+        <ol id="gate-leituras" class="leituras">
+          <li><span class="lt">00:13</span><span class="lc">Empresa</span><span class="lv">Casa Jatobá</span></li>
+          <li><span class="lt">01:11</span><span class="lc">Verba</span><span class="lv">R$ 5.000,00</span></li>
+          <li><span class="lt">01:20</span><span class="lc">Prazo</span><span class="lv">15 de março</span></li>
+        </ol></div>
+        <p class="legenda-prancha">A voz riscada na fuligem, como no fonautógrafo de 1857. Cada marca vira uma resposta do documento.</p>
+      </section>
+      <section class="entrada">
+        <p class="logo"><svg aria-hidden="true"><use href="#i-marca"/></svg><span>Escriba IA</span></p>
+        <h1>A conversa com o cliente vira o seu documento, já preenchido.</h1>
+        <p class="sub">Grave o atendimento ou envie o áudio. A Escriba preenche o seu próprio modelo do Word e mostra o segundo da conversa de onde saiu cada resposta.</p>
+        <p class="selo"><svg aria-hidden="true"><use href="#i-membro"/></svg>Exclusivo para membros da Comunidade Maestros da IA</p>
+        <form id="gate-form" class="gate-form" novalidate>
+          <p class="gate-checking-note" aria-live="polite">Conferindo o seu acesso…</p>
+          <div class="form-group"><label for="gate-email">Seu <span class="junto">e-mail</span> cadastrado</label><input type="email" id="gate-email" placeholder="seu@email.com" autocomplete="email" inputmode="email"></div>
+          <div class="form-group"><label for="gate-phone">Seu WhatsApp (com DDD)</label><input type="tel" id="gate-phone" placeholder="11999999999" autocomplete="tel" inputmode="tel"></div>
+          <p class="gate-or">Basta um dos dois.</p>
+          <button type="submit" id="gate-submit" class="btn btn-largo"><span class="btn-text">Verificar acesso</span><span class="btn-loading">Verificando…</span></button>
+          <p id="gate-error" class="erro" role="alert"></p>
+        </form>
+        <p class="gate-footer">Ainda não é membro? <a href="https://comunidade.maestrosdaia.com" target="_blank" rel="noopener noreferrer">Conheça a Comunidade Maestros da IA</a></p>
+      </section>
+    </div>
+  </div>
+
+  <!-- CHAVE DO MEMBRO -->
+  <div id="key-screen" class="screen">
+    <div class="chave-tela">
+      <section class="papel chave-papel">
+        <h2>A sua chave do Google</h2>
+        <p class="sub">A Escriba usa a inteligência artificial do Google com a sua própria chave. É ela que transcreve a conversa e preenche o documento. A chave fica guardada só neste navegador.</p>
+        <div id="key-inputs" class="key-inputs"></div>
+        <div class="acoes"><button id="key-continue" class="btn" type="button" disabled>Entrar com a chave</button><button id="key-skip" class="btn btn-linha" type="button">Entrar sem a chave e ver o exemplo</button></div>
+        <details class="key-info" open>
+          <summary>Como consigo a chave?</summary>
+          <ol>
+            <li>Entre em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> com a sua conta do Google.</li>
+            <li>Clique em criar chave e copie o código que aparece.</li>
+            <li>Ative o faturamento da chave na mesma página. A primeira recarga costuma ser de 5 dólares, e uma hora de conversa gasta perto de 25 centavos de dólar.</li>
+          </ol>
+          <p>O faturamento importa: numa chave gratuita, o Google usa o que passa por ela para melhorar os produtos dele e pede para não enviar nada confidencial. Conversa de cliente, só com chave paga.</p>
+        </details>
+      </section>
+    </div>
+  </div>
+
+  <!-- A OFICINA -->
+  <div id="app-screen" class="screen">
+    <header class="topo header-right-host">
+      <button id="marca-inicio" class="logo logo-topo" type="button" aria-label="Escriba IA, voltar ao começo"><svg aria-hidden="true"><use href="#i-marca"/></svg><span>Escriba IA</span></button>
+      <div class="header-right">
+        <button id="manage-keys-btn" class="btn-topo" type="button"><svg aria-hidden="true"><use href="#i-chave"/></svg><span id="key-chip-label">Chave do Google</span></button>
+        <a class="btn-topo" href="about.html" aria-label="Sobre a Escriba IA"><svg aria-hidden="true"><use href="#i-ajuda"/></svg><span>Sobre</span></a>
+        <button id="logout-btn" class="btn-topo" type="button" aria-label="Sair"><svg aria-hidden="true"><use href="#i-sair"/></svg><span>Sair</span></button>
+      </div>
+    </header>
+
+    <nav id="passos" class="passos" aria-label="Etapas do documento" hidden>
+      <button type="button" data-vai="modelo"><span class="pn">Fig. 1</span> <span class="pt">Modelo</span></button>
+      <button type="button" data-vai="conversa"><span class="pn">Fig. 2</span> <span class="pt">Conversa</span></button>
+      <button type="button" data-vai="confere"><span class="pn">Fig. 3</span> <span class="pt">Conferência</span></button>
+      <button type="button" data-vai="entrega"><span class="pn">Fig. 4</span> <span class="pt">Entrega</span></button>
+    </nav>
+
+    <main id="oficina">
+      <p id="aviso-disco" class="faixa" role="status" hidden></p>
+
+      <!-- INÍCIO -->
+      <section id="v-inicio" class="vista" aria-labelledby="ini-titulo">
+        <div id="ini-abertura" class="abertura">
+          <div class="abertura-texto">
+            <h1 id="ini-titulo">Grave a conversa. Receba o documento preenchido.</h1>
+            <p class="sub">Toque numa resposta e ouça de onde ela saiu.</p>
+          </div>
+          <div class="prancha">
+            <div class="fuligem"><canvas id="ini-traco"></canvas></div><canvas id="ini-fios" class="fios" aria-hidden="true"></canvas>
+            <div id="ini-leituras" class="leituras leituras-vivas"></div>
+          </div>
+          <p class="legenda-prancha">Conversa inventada, com vozes de IA: um consultor e a dona de uma loja de móveis. <button type="button" id="ver-exemplo" class="elo">Abrir este exemplo inteiro</button></p>
+        </div>
+
+        <section id="ini-conversas" class="bloco" aria-labelledby="ini-conversas-t" hidden>
+          <h2 id="ini-conversas-t">Suas conversas</h2>
+          <p id="ini-audios" class="faixa" hidden></p>
+          <ul id="lista-conversas" class="lista-conversas"></ul>
+        </section>
+
+        <section class="bloco" aria-labelledby="ini-docs-t">
+          <h2 id="ini-docs-t">Que documento você quer preencher?</h2>
+          <div id="meus-modelos" class="cartoes" hidden></div>
+          <div id="soltar" class="soltar">
+            <svg aria-hidden="true"><use href="#i-doc"/></svg>
+            <div><p class="soltar-t">Traga o seu modelo do Word</p><p>Pode ser um formulário em branco ou um documento que você já fez para outro cliente. A Escriba acha o que muda.</p></div>
+            <label class="btn" for="arq-modelo">Escolher o arquivo .docx</label>
+            <input id="arq-modelo" class="so-leitor" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          </div>
+          <p id="erro-modelo" class="erro" role="alert"></p>
+          <h3>Ou comece por um pronto</h3>
+          <div id="prontos" class="cartoes"></div>
+          <p class="depois"><button type="button" id="digitar-modelo" class="elo">Não tenho documento: quero escrever a lista de campos</button></p>
+        </section>
+      </section>
+
+      <!-- FIG. 1 MODELO -->
+      <section id="v-modelo" class="vista" aria-labelledby="mod-t" hidden>
+        <div class="vista-topo"><div><h2 id="mod-t" class="titulo-vista" tabindex="-1">Modelo</h2><p id="mod-sub" class="sub"></p></div><div class="acoes"><button type="button" id="mod-usar" class="btn">Usar este modelo<svg aria-hidden="true"><use href="#i-seta"/></svg></button></div></div>
+        <p id="mod-faixa" class="faixa" hidden></p>
+        <div id="mod-lendo" class="lendo" role="status" hidden></div>
+        <div id="mod-grade" class="grade">
+          <div class="coluna-folha"><div id="mod-folha" class="folha"></div></div>
+          <aside class="coluna-lado" aria-label="Campos do modelo">
+            <div class="form-group"><label for="mod-nome">Nome do modelo</label><input id="mod-nome" type="text" maxlength="80"></div>
+            <h3>O que muda a cada cliente</h3>
+            <ul id="mod-campos" class="campos"></ul>
+            <p class="dica">Faltou algum? Selecione o trecho na folha e toque em «Virar campo».</p>
+            <div id="mod-seus" hidden><h3>Seus dados</h3><p class="dica">Você escreve uma vez, e eles entram em todo documento deste modelo.</p><div id="mod-seus-campos"></div></div>
+            <details id="mod-fora" hidden><summary></summary><ul id="mod-fora-lista" class="campos"></ul></details>
+          </aside>
+        </div>
+        <button type="button" id="virar-campo" class="btn virar-campo" hidden>Virar campo</button>
+      </section>
+
+      <!-- FIG. 2 CONVERSA -->
+      <section id="v-conversa" class="vista" aria-labelledby="con-t" hidden>
+        <div class="vista-topo"><div><h2 id="con-t" class="titulo-vista" tabindex="-1">Conversa</h2><p id="con-sub" class="sub"></p></div></div>
+        <div id="con-corpo"></div>
+      </section>
+
+      <!-- FIG. 3 CONFERÊNCIA -->
+      <section id="v-confere" class="vista" aria-labelledby="cf-t" hidden>
+        <div class="vista-topo"><div><h2 id="cf-t" class="titulo-vista" tabindex="-1">Conferência</h2><p id="cf-sub" class="sub"></p></div><div class="acoes"><button type="button" id="cf-segue" class="btn">Ir para a entrega<svg aria-hidden="true"><use href="#i-seta"/></svg></button></div></div>
+        <div id="cf-tira" class="tira"></div>
+        <p id="cf-autoriza" class="autoriza"></p>
+        <div class="grade grade-confere">
+          <div class="abas so-largo" role="tablist" aria-label="O que ver" id="cf-abas">
+            <button type="button" role="tab" id="aba-conferir" data-aba="conferir" aria-controls="cf-painel">Conferir</button>
+            <button type="button" role="tab" id="aba-documento" data-aba="documento" aria-controls="cf-documento">Documento</button>
+            <button type="button" role="tab" id="aba-falas" data-aba="falas" aria-controls="cf-falas">Conversa</button>
+          </div>
+          <div class="coluna-folha">
+            <div id="cf-documento" role="tabpanel" aria-labelledby="aba-documento"><div id="cf-folha" class="folha"></div></div>
+            <div id="cf-falas" role="tabpanel" aria-labelledby="aba-falas" hidden></div>
+          </div>
+          <aside id="cf-painel" class="coluna-lado" role="tabpanel" aria-labelledby="aba-conferir"></aside>
+        </div>
+      </section>
+
+      <!-- FIG. 4 ENTREGA -->
+      <section id="v-entrega" class="vista" aria-labelledby="en-t" hidden>
+        <div class="vista-topo"><div><h2 id="en-t" class="titulo-vista" tabindex="-1">Entrega</h2><p id="en-sub" class="sub"></p></div></div>
+        <div id="en-corpo" class="entrega"></div>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      <p>Escriba IA · Maestros da IA. O áudio e os documentos ficam neste navegador e só passam pelo Google, com a sua chave.</p>
+      <p class="rodape-elos"><a href="privacy-policy.html">Privacidade</a><a href="data-deletion.html">Exclusão de dados</a><a href="about.html">Sobre</a><button id="wipe-btn" class="elo" type="button">Apagar meus dados deste navegador</button></p>
+    </footer>
+  </div>
+
+  <div id="key-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="key-modal-title" hidden>
+    <div class="modal-overlay"></div>
+    <div class="modal-box papel">
+      <div class="modal-topo"><h3 id="key-modal-title">A sua chave do Google</h3><button id="modal-close" class="btn-icone" type="button" aria-label="Fechar"><svg aria-hidden="true"><use href="#i-fechar"/></svg></button></div>
+      <div id="modal-key-inputs" class="key-inputs"></div>
+      <p id="modal-plano" class="dica"></p>
+      <p class="dica">Pegue a sua em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> e ative o faturamento na mesma página.</p>
+      <div class="acoes"><button id="modal-save" class="btn" type="button">Pronto</button><button id="modal-clear" class="btn btn-linha" type="button">Apagar a chave deste navegador</button></div>
+    </div>
+  </div>
+
+  <div id="dialogo" class="modal" role="dialog" aria-modal="true" aria-labelledby="dialogo-t" hidden><div class="modal-overlay"></div><div class="modal-box papel"><div class="modal-topo"><h3 id="dialogo-t"></h3><button id="dialogo-x" class="btn-icone" type="button" aria-label="Fechar"><svg aria-hidden="true"><use href="#i-fechar"/></svg></button></div><div id="dialogo-corpo"></div><div id="dialogo-acoes" class="acoes"></div></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="escriba-som.js"></script>
+  <script src="escriba-ia.js"></script>
+  <script src="escriba-docx.js"></script>
+  <script src="escriba-oficio.js"></script>
+  <script src="escriba-guarda.js"></script>
+  <script src="escriba-grava.js"></script>
+  <script src="escriba-traco.js"></script>
+  <script src="escriba-folha.js"></script>
+  <script src="tela-base.js"></script>
+  <script src="tela-modelo.js"></script>
+  <script src="tela-conversa.js"></script>
+  <script src="tela-confere.js"></script>
+  <script src="config.js"></script>
+  <script src="kill-switch.js"></script>
+  <script src="rate-limiter.js"></script>
+  <script src="https://gate.maestrosdaia.com/v1/membership-gate.js"></script>
+  <script src="api-key-manager.js"></script>
+  <script src="feedback-widget.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

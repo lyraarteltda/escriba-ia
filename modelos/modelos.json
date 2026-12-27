@@ -1,0 +1,228 @@
+{
+ "modelos": [
+  {
+   "id": "briefing",
+   "nome": "Briefing do projeto",
+   "arquivo": "briefing.docx",
+   "para": "Agências, consultores e quem vende serviço: a primeira conversa com o cliente.",
+   "campos": {
+    "Nome do cliente": {
+     "tipo": "nome",
+     "dica": "com quem foi a conversa",
+     "quem": "conversa"
+    },
+    "Empresa": {
+     "tipo": "nome",
+     "dica": "nome da empresa do cliente",
+     "quem": "conversa"
+    },
+    "Ramo de atividade": {
+     "tipo": "texto",
+     "dica": "o que a empresa faz e onde",
+     "quem": "conversa"
+    },
+    "Telefone ou e-mail do cliente": {
+     "tipo": "texto",
+     "dica": "contato dito na conversa",
+     "quem": "conversa"
+    },
+    "Data da conversa": {
+     "tipo": "data",
+     "dica": "",
+     "quem": "registro"
+    },
+    "Responsável pelo projeto": {
+     "tipo": "nome",
+     "dica": "o seu nome",
+     "quem": "profissional"
+    },
+    "Como funciona hoje": {
+     "tipo": "longo",
+     "dica": "processo atual, números e pessoas envolvidas",
+     "quem": "conversa"
+    },
+    "O que incomoda": {
+     "tipo": "longo",
+     "dica": "o problema e quanto ele custa",
+     "quem": "conversa"
+    },
+    "O que já tentaram": {
+     "tipo": "longo",
+     "dica": "soluções anteriores, quanto custaram e por que pararam",
+     "quem": "conversa"
+    },
+    "O que o cliente espera": {
+     "tipo": "lista",
+     "dica": "resultados que o cliente pediu e limites que ele pôs",
+     "quem": "conversa"
+    },
+    "Verba comentada": {
+     "tipo": "valor",
+     "dica": "valor que o cliente disse poder investir",
+     "quem": "conversa"
+    },
+    "Prazo desejado": {
+     "tipo": "texto",
+     "dica": "quando quer funcionando e por quê",
+     "quem": "conversa"
+    },
+    "Quem decide": {
+     "tipo": "texto",
+     "dica": "pessoas que aprovam",
+     "quem": "conversa"
+    },
+    "Observações": {
+     "tipo": "longo",
+     "dica": "só o que é importante e não coube acima",
+     "quem": "conversa"
+    }
+   }
+  },
+  {
+   "id": "ata",
+   "nome": "Ata de reunião",
+   "arquivo": "ata.docx",
+   "para": "Equipes, sócios, condomínios e associações: decisões e pendências com responsável e prazo.",
+   "campos": {
+    "Assunto da reunião": {
+     "tipo": "texto",
+     "dica": "em até 10 palavras",
+     "quem": "conversa"
+    },
+    "Data da reunião": {
+     "tipo": "data",
+     "dica": "",
+     "quem": "registro"
+    },
+    "Horário de início": {
+     "tipo": "texto",
+     "dica": "hora de início, no formato 14h30",
+     "quem": "registro"
+    },
+    "Quem fez a ata": {
+     "tipo": "nome",
+     "dica": "o seu nome",
+     "quem": "profissional"
+    },
+    "Participantes": {
+     "tipo": "lista",
+     "dica": "nome e função de cada pessoa que falou ou foi apresentada",
+     "quem": "conversa"
+    },
+    "Assuntos tratados": {
+     "tipo": "longo",
+     "dica": "um parágrafo por assunto, com quem defendeu o quê",
+     "quem": "conversa"
+    },
+    "Decisões": {
+     "tipo": "lista",
+     "dica": "só o que foi decidido, não o que foi sugerido",
+     "quem": "conversa"
+    },
+    "Pontos em aberto": {
+     "tipo": "lista",
+     "dica": "assuntos que ficaram sem decisão",
+     "quem": "conversa"
+    },
+    "Próxima reunião": {
+     "tipo": "texto",
+     "dica": "data, hora e lugar combinados",
+     "quem": "conversa"
+    }
+   }
+  },
+  {
+   "id": "juridico",
+   "nome": "Ficha de atendimento jurídico",
+   "arquivo": "atendimento-juridico.docx",
+   "para": "Escritórios de advocacia: fatos, datas, documentos e honorários da primeira consulta.",
+   "campos": {
+    "Nome completo do cliente": {
+     "tipo": "nome",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "CPF do cliente": {
+     "tipo": "documento",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "Estado civil": {
+     "tipo": "texto",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "Profissão": {
+     "tipo": "texto",
+     "dica": "profissão ou função",
+     "quem": "conversa"
+    },
+    "Telefone do cliente": {
+     "tipo": "telefone",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "E-mail do cliente": {
+     "tipo": "email",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "Endereço do cliente": {
+     "tipo": "endereco",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "Nome da parte contrária": {
+     "tipo": "nome",
+     "dica": "pessoa ou empresa do outro lado",
+     "quem": "conversa"
+    },
+    "Data do atendimento": {
+     "tipo": "data",
+     "dica": "",
+     "quem": "registro"
+    },
+    "Advogado responsável": {
+     "tipo": "nome",
+     "dica": "o seu nome",
+     "quem": "profissional"
+    },
+    "Número da OAB": {
+     "tipo": "documento",
+     "dica": "com a seccional",
+     "quem": "profissional"
+    },
+    "Relato dos fatos": {
+     "tipo": "longo",
+     "dica": "na ordem em que aconteceram, com datas e valores, sem opinião",
+     "quem": "conversa"
+    },
+    "Documentos que o cliente já tem": {
+     "tipo": "lista",
+     "dica": "",
+     "quem": "conversa"
+    },
+    "Documentos a apresentar": {
+     "tipo": "lista",
+     "dica": "o que o cliente ficou de trazer ou mandar",
+     "quem": "conversa"
+    },
+    "Nomes das testemunhas": {
+     "tipo": "lista",
+     "dica": "nome e como conhece os fatos",
+     "quem": "conversa"
+    },
+    "O que o cliente quer": {
+     "tipo": "longo",
+     "dica": "o resultado que o cliente disse esperar",
+     "quem": "conversa"
+    },
+    "Honorários combinados": {
+     "tipo": "texto",
+     "dica": "valor ou percentual e forma de pagamento",
+     "quem": "conversa"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "escriba-ia",
+  "version": "1.0.0",
+  "description": "Grave a conversa com o cliente e receba o seu documento preenchido, com cada linha ligada ao momento do áudio.",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve .",
+    "lint": "echo 'No linter configured — static HTML project'"
+  },
+  "keywords": ["maestria-da-ia", "community-tool", "byok"],
+  "author": "APP-BUILDER-01",
+  "license": "UNLICENSED"
+}
