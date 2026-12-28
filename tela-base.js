@@ -19,8 +19,8 @@ window.Escriba = (function () {
   function ic(n) { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#i-' + n); s.append(u); return s; }
   const botao = (rotulo, faz, o) => { o = o || {}; const b = el('button', { type: 'button', class: o.classe || 'btn', id: o.id, disabled: o.disabled, 'aria-label': o.aria }, o.icone && ic(o.icone), rotulo, o.fim && ic(o.fim)); if (faz) b.addEventListener('click', () => faz(b)); return b; };
   const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
-  /** «1 resposta e 2 nomes»: o que ainda pede conferência, contado pelo que é. */
-  const falta = (respostas, nomes) => [respostas && pl(respostas, 'resposta', 'respostas'), nomes && pl(nomes, 'nome', 'nomes')].filter(Boolean).join(' e ');
+  /** «1 resposta, 2 nomes e 3 falas sem dono»: o que ainda pede conferência, contado pelo que é. */
+  const falta = (respostas, nomes, falas) => { const l = [respostas && pl(respostas, 'resposta', 'respostas'), nomes && pl(nomes, 'nome', 'nomes'), falas && pl(falas, 'fala sem dono', 'falas sem dono')].filter(Boolean); return (l.length > 2 ? l.slice(0, -1).join(', ') + ' e ' : l.length > 1 ? l[0] + ' e ' : '') + (l[l.length - 1] || ''); };
   const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const rel = I.relogio, chaveDe = O.chave;
   const dataCurta = (t) => new Date(t).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });

@@ -88,12 +88,29 @@
   // ───────────────────────── CPF e CNPJ: os dois últimos dígitos provam os outros
   var PESOS = { CPF: [[10, 9, 8, 7, 6, 5, 4, 3, 2], [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]], CNPJ: [[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]] };
   function contaFecha(d, pesos) { var s = 0; pesos.forEach(function (p, i) { s += (d.charCodeAt(i) - 48) * p; }); s %= 11; return (s < 2 ? 0 : 11 - s) === +d[pesos.length]; }
+  function soLetras(nome) { return ' ' + semAcento(nome || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' '; }
+  /** O campo guarda um número que dá para conferir sem ouvir: CPF, CNPJ ou telefone. */
+  function temConta(nome, tipo) { return tipo === 'telefone' || / (cpf|cnpj) |^ (numero (de|do) )?(telefone|celular|whatsapp|fone) /.test(soLetras(nome)); } // «Conversas no WhatsApp por dia» não é um telefone
+  /**
+   * Telefone do Brasil: «11987654321» → «(11) 98765-4321». O DDD tem de existir; com ele, celular tem 11 dígitos e começa com 9, e fixo tem 10.
+   * null = não é um telefone só (outro país com «+», 0800, ramal, dois números, e-mail): fica como está.
+   */
+  var SEM_DDD = / (10|20|23|25|26|29|30|36|39|40|50|52|56|57|58|59|60|70|72|76|78|80|90) /;
+  function telefone(v, certeza) {
+    var t = String(v || '').trim(), d = digitos(t), pais = ''; if (!/^[+\d\s().-]+$/.test(t) || d.length < (certeza ? 4 : 8) || d.length > 15 || /^0[358]00/.test(d)) return null;
+    if (/^(\+|00)/.test(t)) { d = d.replace(/^00/, ''); if (!/^55\d{10,11}$/.test(d)) return null; }
+    if (/^55\d{10,11}$/.test(d)) { pais = '+55 '; d = d.slice(2); } else if (/^0\d{10,11}$/.test(d)) d = d.slice(1); // «011 98765-4321»
+    var ddd = d.length === 10 || d.length === 11 ? d.slice(0, 2) : '', n = d.slice(ddd.length);
+    if (ddd && SEM_DDD.test(' ' + ddd + ' ')) return { v: t, erro: 'O DDD ' + ddd + ' não existe.' };
+    if (!/^(9\d{8}|[2-5]\d{7})$/.test(n)) return { v: t, erro: 'Isto não fecha com um telefone do Brasil: com o DDD, celular tem 11 dígitos, com um 9 na frente, e fixo tem 10.' };
+    return { v: pais + (ddd ? '(' + ddd + ') ' : '') + n.slice(0, -4) + '-' + n.slice(-4), erro: '' };
+  }
   /**
    * O número de um campo que se chama CPF ou CNPJ → { v: com os pontos no lugar, erro: '' ou o que não fecha }. null = o campo não é desses, ou
    * o texto não é um número só. Desde julho de 2026 o CNPJ pode trazer letras: cada uma vale o código ASCII dela menos 48, como o dígito.
    */
-  function cadastro(nome, v) {
-    var n = ' ' + semAcento(nome || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ', cpf = / cpf /.test(n), cnpj = / cnpj /.test(n); if (!cpf && !cnpj) return null;
+  function cadastro(nome, v, tipo) {
+    var n = soLetras(nome), cpf = / cpf /.test(n), cnpj = / cnpj /.test(n); if (!cpf && !cnpj) return temConta(nome, tipo) ? telefone(v, tipo === 'telefone') : null;
     var t = String(v || '').trim(), d = t.toUpperCase().replace(/[\s.\/-]+/g, ''), q = cpf && /^\d{11}$/.test(d) ? 'CPF' : cnpj && /^[0-9A-Z]{12}\d\d$/.test(d) && digitos(d).length > 7 ? 'CNPJ' : '';
     if (!q) return /^\d{6,18}$/.test(d) && !/ (rg|cnh|oab|pis|ctps|identidade|passaporte|inscricao|documento|documentos) /.test(n) ? { v: t, erro: (cpf && cnpj ? 'Um CPF tem 11 dígitos e um CNPJ tem 14' : cpf ? 'Um CPF tem 11 dígitos' : 'Um CNPJ tem 14 dígitos') + ', e aqui há ' + d.length + '.' } : null;
     var certo = !/^(.)\1+$/.test(d) && PESOS[q].every(function (p) { return contaFecha(d, p); });
@@ -130,12 +147,12 @@
     });
     return out;
   }
-  /** Agrupa as palavras em falas curtas: troca de pessoa, pausa longa ou fim de frase depois de 30 palavras. */
+  /** Agrupa as palavras em falas curtas: troca de pessoa, pausa longa ou fim de frase depois de 30 palavras. `ini` marca onde uma fala já começava: trocar o dono de uma não pode juntar duas, porque as provas guardam o número da fala. */
   function emFalas(palavras) {
     var o = [], a = null;
     palavras.forEach(function (p) {
       var ult = a && a.p[a.p.length - 1];
-      if (!a || a.quem !== p.quem || a.arq !== p.arq || p.i - ult.f > 2.5 || (a.p.length >= 30 && /[.?!…]$/.test(ult.t)) || a.p.length >= 90) { a = { quem: p.quem, arq: p.arq, p: [] }; o.push(a); }
+      if (!a || p.ini || a.quem !== p.quem || a.arq !== p.arq || p.i - ult.f > 2.5 || (a.p.length >= 30 && /[.?!…]$/.test(ult.t)) || a.p.length >= 90) { a = { quem: p.quem, arq: p.arq, p: [] }; o.push(a); }
       a.p.push(p);
     });
     return o.map(function (x, k) { return { n: k + 1, quem: x.quem, arq: x.arq, i: x.p[0].i, f: x.p[x.p.length - 1].f, texto: x.p.map(function (w) { return w.t; }).join(' '), p: x.p }; });
@@ -203,7 +220,7 @@
         [].concat(p.q || []).map(limpaTexto).filter(Boolean).slice(0, 4).forEach(function (q) { var a = localiza(falas, q, ls, T); if (a && !parte.provas.some(function (b) { return b.fala === a.fala && b.b === a.b; })) parte.provas.push(a); });
         parte.registro = ls.indexOf(0) >= 0;
         if (!parte.provas.length) ls.filter(function (n) { return n > 0 && falas[n - 1]; }).slice(0, 2).forEach(function (n) { parte.provas.push(falaInteira(falas, n)); });
-        var cads = parte.cel ? parte.cel.map(function (x, k) { return cadastro(c.colunas[k], x); }) : [cadastro(c.nome, parte.v)];
+        var cads = parte.cel ? parte.cel.map(function (x, k) { return cadastro(c.colunas[k], x); }) : [cadastro(c.nome, parte.v, c.tipo)];
         cads.forEach(function (q, k) { if (q && parte.cel) parte.cel[k] = q.v; else if (q) parte.v = q.v; });
         avalia(c, parte, falas, op, st); cads.forEach(function (q) { if (q && q.erro) parte.avisos.push({ t: 'digito', x: q.erro + ' Algum número foi ouvido ou dito errado: ouça o trecho e corrija.' }); }); res.partes.push(parte);
       });
@@ -421,6 +438,21 @@
     return { sis: 'Você identifica quem é quem numa conversa de trabalho transcrita. ' + DADO + ' Uma das pessoas é o profissional que atende (faz as perguntas, explica o serviço, o preço e os próximos passos). As outras são clientes ou participantes. Responda só com JSON: {"pessoas":[{"id":"p1","papel":"profissional|cliente|participante","nome":"nome dito na conversa ou vazio"}]}. Use um nome só se ele aparece na conversa ou nos dados informados.',
       usu: 'DADOS INFORMADOS: profissional: ' + (op.eu || 'não informado') + '; cliente e outros nomes: ' + (op.vocab && op.vocab.length ? op.vocab.join(', ') : 'não informados') + '.\n\nCONVERSA:\n' + L };
   }
+  /** O texto acusa a voz trocada. `gente` = «p1 = Marta, profissional; …»; L = as falas com a etiqueta que a máquina deu. */
+  function pedidoVozes(gente, L) {
+    return { sis: 'Você confere quem disse cada fala de uma conversa transcrita. A separação das vozes foi feita por uma máquina que erra: às vezes junta duas pessoas parecidas na mesma etiqueta, ou põe a etiqueta de uma na fala de outra. ' + DADO + '\n' +
+      'Primeiro entenda cada pessoa: quem ela é, o que trouxe, o que defende, e a quem os outros se dirigem pelo nome. Depois leia fala por fala e aponte as que o próprio texto mostra serem de outra pessoa: alguém é chamado pelo nome e quem responde está com a etiqueta de outro; a mesma etiqueta pergunta e responde; alguém contesta ou aceita o que ele mesmo, ou a parte dele, trouxe; alguém trata a si mesmo como outra pessoa. Se só um pedaço da fala é de outra pessoa, aponte só o pedaço. Sem prova no texto, não aponte.\n' +
+      'Responda só com JSON: {"trocas":[{"l":número da fala,"trecho":"o pedaço, copiado letra por letra","para":"id da pessoa","certeza":"alta|media","porque":"a prova, em até 15 palavras"}]}',
+      usu: 'PESSOAS: ' + gente + '\n\nCONVERSA:\n' + L };
+  }
+  /** Vozes misturadas: fala por fala, qual delas falou. L não mostra a etiqueta velha, que puxaria a resposta; `grupo` = ['p2 (Osvaldo)', 'p4 (Renato)']; `ns` = números das falas. */
+  function pedidoDono(gente, L, grupo, ns) {
+    var q = ['', '', 'duas', 'três', 'quatro', 'cinco'][grupo.length] || grupo.length, ids = grupo.map(function (x) { return x.split(' ')[0]; }).join(' ou '), curto = ns.length > 60;
+    return { sis: 'Você diz quem falou cada fala de uma conversa transcrita. A máquina que separa as vozes confundiu ' + q + ' pessoas parecidas: as falas delas aparecem como «' + ids + '». ' + DADO + '\n' +
+      'Leia a conversa inteira e entenda cada uma das ' + q + ': quem ela é, de que lado está, o que trouxe, o que defende, o que já disse, e a quem os outros se dirigem pelo nome antes e depois de cada fala. Depois, para cada fala da lista, diga qual das ' + q + ' falou. «alta»: o texto mostra (foi chamada pelo nome, responde pelo que trouxe, repete a posição que é dela). «media»: combina com uma e não com a outra. «baixa»: podia ser qualquer uma das ' + q + ', como um simples «de acordo». Não chute: na dúvida, «baixa».\n' +
+      'Responda só com JSON: {"falas":[{"l":número,"quem":"id","certeza":"alta|media|baixa"' + (curto ? '' : ',"porque":"até 12 palavras"') + '}]}',
+      usu: 'PESSOAS: ' + gente + '\n\nCONVERSA:\n' + L + '\n\nAS ' + String(q).toUpperCase() + ' CONFUNDIDAS: ' + grupo.join(' e ') + '.\nFALAS PARA RESPONDER: ' + ns.join(', ') };
+  }
   function pedidoPreencher(campos, L, op) {
     var C = campos.map(function (c) { return c.id + ' | ' + c.nome + ' | ' + c.tipo + (c.dica ? ' | ' + c.dica : '') + (c.opcoes ? ' | opções: ' + c.opcoes.map(function (o, k) { return (k + 1) + ') ' + (o || 'opção ' + (k + 1)); }).join('; ') : '') + (c.colunas ? ' | colunas: ' + c.colunas.join(' / ') : '') + (c.escolhas ? ' | escolha uma: ' + c.escolhas.join(' / ') : '') + (c.exemplo ? ' | jeito de escrever (é de OUTRO caso, copie só o estilo): «' + c.exemplo.slice(0, 700) + '»' : ''); }).join('\n');
     return { sis: 'Você preenche o documento de um profissional brasileiro a partir da transcrição numerada de uma conversa. ' + DADO + '\n' +
@@ -429,7 +461,7 @@
       '3. Tipos. nome, texto, data, valor, numero, telefone, documento, email, endereco: UMA parte, só com o dado, sem frase em volta, em linguagem profissional (gíria vira registro formal, sem classificar juridicamente o que ninguém classificou). longo: uma parte por frase, em terceira pessoa, linguagem profissional e direta, na ordem dos fatos; "p":true na frase que abre um parágrafo novo. lista: uma parte por item, curto. tabela: uma parte por linha, com "cel" na ordem das colunas. opcao: "v" com o número da opção (ou das opções, se couber mais de uma); "extra" se a opção pede um texto.\n' +
       '4. data em dd/mm/aaaa; se o ano ou o dia não foi dito, escreva só o que foi dito. valor como R$ 1.480,00. Prazo dito de boca («até sexta») fica como foi dito, sem calcular a data.\n' +
       '5. Se duas falas se contradizem, use "status":"conflito", escreva a versão mais recente e explique as duas em "nota", sem citar número de fala. Se alguém se corrigiu, vale a correção. Se é conclusão sua, e não algo dito, "status":"deduzido", com a razão em "nota".\n' +
-      '6. Quem disse o quê importa: não atribua ao cliente o que o profissional disse. Mantenha toda negação («não assinei», «sem registro»).\n' +
+      '6. Quem disse o quê importa: não atribua ao cliente o que o profissional disse. Mantenha toda negação («não assinei», «sem registro»). Fala marcada com duas pessoas («A ou B») é de uma delas, e não se sabe qual: escreva o que foi dito, sem dizer quem disse.\n' +
       '7. Nomes: use a grafia da linha [0] quando houver. Em "nomes", liste cada nome próprio de pessoa, empresa, bairro ou rua que você escreveu nas partes, com a mesma grafia.\n' +
       'Tudo em português do Brasil. Responda só com JSON: {"campos":[{"id":"c1","status":"dito|deduzido|nao_dito|conflito","partes":[{"v":"","l":[12],"q":["trecho literal"]}],"nota":""}],"nomes":["Nome Próprio"]} com todos os campos da lista, na mesma ordem.',
       usu: 'CAMPOS (id | nome | tipo | dica):\n' + C + '\n\nCONVERSA:\n[0] DADOS DO REGISTRO: ' + op.registro + '\n' + L };
@@ -546,8 +578,8 @@
 
   return {
     cria: cria, TRANSCRITOR: TRANSCRITOR, SEGUNDO: SEGUNDO, LEVE: LEVE, ESCRITORES: ESCRITORES, PAGOS: PAGOS, PRECOS: PRECOS,
-    norma: norma, fatias: fatias, som: som, somDeNome: somDeNome, temNome: temNome, mesmoSom: mesmoSom, nomesOuvidos: nomesOuvidos, paraOuvirNomes: paraOuvirNomes, trocaNome: trocaNome, trocaNaFita: trocaNaFita, grafiaNova: grafiaNova, paresDeNome: paresDeNome, cadastro: cadastro, semIndices: semIndices, parecido: parecido, numeros: numeros, faltamNumeros: faltamNumeros, digitos: digitos, limpaTexto: limpaTexto, semAcentos: semAcentos, leJson: leJson, leTranscricao: leTranscricao,
+    norma: norma, fatias: fatias, som: som, somDeNome: somDeNome, temNome: temNome, mesmoSom: mesmoSom, nomesOuvidos: nomesOuvidos, paraOuvirNomes: paraOuvirNomes, trocaNome: trocaNome, trocaNaFita: trocaNaFita, grafiaNova: grafiaNova, paresDeNome: paresDeNome, cadastro: cadastro, temConta: temConta, semIndices: semIndices, parecido: parecido, numeros: numeros, faltamNumeros: faltamNumeros, digitos: digitos, limpaTexto: limpaTexto, semAcentos: semAcentos, leJson: leJson, leTranscricao: leTranscricao,
     emFalas: emFalas, linhas: linhas, relogio: relogio, localiza: localiza, falaInteira: falaInteira, confere: confere, avalia: avalia, textoDaParte: textoDaParte, paraOuvir: paraOuvir, comparaEscuta: comparaEscuta, dataRelativa: dataRelativa,
-    pedidoModelo: pedidoModelo, pedidoPessoas: pedidoPessoas, pedidoPreencher: pedidoPreencher, pedidoConcordancia: pedidoConcordancia, pedidoMensagem: pedidoMensagem, trocaDeConcordancia: trocaDeConcordancia
+    pedidoModelo: pedidoModelo, pedidoPessoas: pedidoPessoas, pedidoVozes: pedidoVozes, pedidoDono: pedidoDono, pedidoPreencher: pedidoPreencher, pedidoConcordancia: pedidoConcordancia, pedidoMensagem: pedidoMensagem, trocaDeConcordancia: trocaDeConcordancia
   };
 });

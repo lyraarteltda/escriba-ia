@@ -67,8 +67,74 @@
       return q;
     }, function (e) { if (e.tipo === 'parou' || e.tipo === 'chave' || e.tipo === 'cota') throw e; return q; }); // sem isto dá para seguir: a pessoa corrige na tela
   }
-  function rotulo(q, id) { var p = q[id] || { papel: 'participante', nome: '' }; var outros = Object.keys(q).filter(function (x) { return q[x].papel === p.papel; }); return p.nome ? p.nome : PAPEL[p.papel] + (outros.length > 1 ? ' ' + (outros.indexOf(id) + 1) : ''); }
-  function paraIA(q, id) { var p = q[id] || { papel: 'participante', nome: '' }, r = rotulo(q, id); return p.nome ? PAPEL[p.papel] + ' (' + p.nome + ')' : r; }
+  function rotulo(q, id) { if (String(id).indexOf('|') > 0) return osDois(id, function (x) { return rotulo(q, x); }); var p = q[id] || { papel: 'participante', nome: '' }; var outros = Object.keys(q).filter(function (x) { return q[x].papel === p.papel; }); return p.nome ? p.nome : PAPEL[p.papel] + (outros.length > 1 ? ' ' + (outros.indexOf(id) + 1) : ''); }
+  function paraIA(q, id) { if (String(id).indexOf('|') > 0) return osDois(id, function (x) { return paraIA(q, x); }); var p = q[id] || { papel: 'participante', nome: '' }, r = rotulo(q, id); return p.nome ? PAPEL[p.papel] + ' (' + p.nome + ')' : r; }
+
+  /** «p2|p4» é a fala que não deu para saber de quem é: «Osvaldo ou Renato». Nunca entra em `pessoas`. */
+  function osDois(id, nome) { var n = id.split('|').map(nome); return n.slice(0, -1).join(', ') + ' ou ' + n[n.length - 1]; }
+  function semDono(falas) { return falas.filter(function (f) { return String(f.quem).indexOf('|') > 0; }); }
+
+  // ───────────────────────── 2b. quem disse cada fala
+  /** O pedaço citado dentro da fala, levado até o começo e o fim da frase: ninguém troca de voz no meio dela. */
+  function pedaco(f, trecho) {
+    var q = I.fatias(trecho), T = [], a, b, i; f.p.forEach(function (w, k) { var n = I.norma(w.t); if (n) T.push([n, k]); }); if (!q.length || (q.length < 3 && q.length < T.length)) return null;
+    for (i = 0; i + q.length <= T.length; i++) if (q.every(function (x, k) { return T[i + k][0] === x; })) { a = T[i][1]; b = T[i + q.length - 1][1]; while (a > 0 && !/[.?!…]$/.test(f.p[a - 1].t)) a--; while (b < f.p.length - 1 && !/[.?!…]$/.test(f.p[b].t)) b++; return f.p.slice(a, b + 1); }
+    return null;
+  }
+  /**
+   * A máquina que separa as vozes às vezes junta duas pessoas parecidas numa só, e o documento daria a uma o que a outra disse. O próprio texto acusa.
+   * Primeiro se pergunta onde há troca. Se as mesmas vozes aparecem trocadas em mais de 5% das falas delas, estão misturadas: pergunta-se de novo, fala por fala, sem mostrar a etiqueta velha.
+   * O que as duas respostas não resolvem fica com os dois nomes, para a pessoa ouvir e dizer. Muda c.palavras e devolve { grupo, falas: [{ n, de, para }] }; null = não deu para perguntar.
+   */
+  function vozes(c) {
+    var ids = Object.keys(c.pessoas).filter(function (x) { return x !== 'eu'; }), W = c.palavras.map(function (w, k) { return Object.assign({}, w, { k: k }); }), sus = [], T = [], grupo = [], F; // «eu» veio pelo microfone: esse não se discute
+    if (ids.length < 2) return Promise.resolve({ grupo: [], falas: [] });
+    var nome = function (id) { var p = c.pessoas[id]; return id + (p && p.nome ? ' (' + p.nome + ')' : ''); }, gente = Object.keys(c.pessoas).map(function (k) { return k + ' = ' + (c.pessoas[k].nome || 'sem nome') + ', ' + c.pessoas[k].papel; }).join('; '), corta = function () { return I.emFalas(porArquivo(W, c.arquivos)); }, para = function (e) { return e.tipo === 'parou' || e.tipo === 'chave'; }; // sem cota agora, o preenchimento vem depois e diz
+    F = corta();
+    return c.ia.escreve(I.pedidoVozes(gente, I.linhas(F, nome, c.arquivos)), { sinal: c.sinal, max: 16000, limite: 180000, serve: function (j) { return Array.isArray(j.trocas); } }).then(function (j) {
+      j.trocas.forEach(function (x) {
+        var f = x && F[x.l - 1], q = x && String(x.para), ws = f && ids.indexOf(f.quem) >= 0 && ids.indexOf(q) >= 0 && q !== f.quem && pedaco(f, x.trecho); if (!ws || ws.some(function (w) { return sus[w.k]; })) return;
+        var s = { de: f.quem, para: q, prova: /alta/i.test(x.certeza) }; T.push(s); ws.forEach(function (w) { sus[w.k] = s; });
+      });
+      if (!T.length) return { grupo: [], falas: [] };
+      F.forEach(function (f) { f.p[0].ini = 1; }); W.forEach(function (w, k) { if (k && sus[k] !== sus[k - 1]) w.ini = 1; });
+      var n = {}; T.forEach(function (s) { var k = [s.de, s.para].sort().join('|'); n[k] = (n[k] || 0) + 1; });
+      Object.keys(n).forEach(function (k) { var d = k.split('|'); if (n[k] / F.filter(function (f) { return d.indexOf(f.quem) >= 0; }).length > 0.05) d.forEach(function (x) { if (grupo.indexOf(x) < 0) grupo.push(x); }); }); grupo.sort(); F = corta();
+      if (!grupo.length) return decide(null);
+      var lista = F.filter(function (f) { return grupo.indexOf(f.quem) >= 0; }).map(function (f) { return f.n; });
+      return c.ia.escreve(I.pedidoDono(gente, I.linhas(F, function (id) { return grupo.indexOf(id) >= 0 ? grupo.join(' ou ') : nome(id); }, c.arquivos), grupo.map(nome), lista), { sinal: c.sinal, max: 32000, limite: 240000, serve: function (r) { return Array.isArray(r.falas); } }).then(function (r) { return decide(r.falas); }, function (e) { if (para(e)) throw e; return decide(null); });
+    }, function (e) { if (para(e)) throw e; return null; }); // sem isto dá para seguir: a pessoa corrige na tela
+    function decide(resp) {
+      var R = {}, mist = {}, mudou = [], doGrupo = function (f) { return resp && grupo.indexOf(f.quem) >= 0; };
+      (resp || []).forEach(function (x) { if (x && F[x.l - 1] && grupo.indexOf(String(x.quem)) >= 0) R[x.l] = { quem: String(x.quem), firme: /alta|m[eé]dia/i.test(x.certeza) }; });
+      T.forEach(function (s) { mist[s.de] = 1; }); F.forEach(function (f) { var r = R[f.n]; if (doGrupo(f) && r && r.firme && r.quem !== f.quem) mist[f.quem] = 1; }); // etiquetas que já se viu guardarem fala dos outros
+      F.forEach(function (f) {
+        var s = sus[f.p[0].k], prova = s && s.prova ? s.para : '', r = R[f.n], q = f.quem;
+        if (!doGrupo(f)) { if (s) q = prova || [s.de, s.para].sort().join('|'); }
+        else if (r && r.firme) q = prova && prova !== r.quem ? grupo.join('|') : r.quem;
+        else if (prova) q = r && r.quem !== prova ? grupo.join('|') : prova;
+        else if (s || mist[f.quem]) q = grupo.join('|');
+        if (q !== f.quem) { mudou.push({ n: f.n, de: f.quem, para: q }); f.p.forEach(function (w) { w.quem = q; }); }
+      });
+      W.forEach(function (w) { var o = c.palavras[w.k]; o.quem = w.quem; if (w.ini) o.ini = 1; });
+      return { grupo: grupo, falas: mudou };
+    }
+  }
+  /** O texto desta parte diz o nome de alguma destas pessoas (ou o papel, de quem não tem nome)? */
+  function citaPessoa(parte, ids, q) { var t = I.fatias(I.textoDaParte(parte)); return ids.some(function (id) { var x = q[id]; return !!x && (x.nome ? I.fatias(x.nome).filter(function (w) { return w.length > 2; }) : [I.norma(PAPEL[x.papel])]).some(function (w) { return I.temNome(t, w); }); }); }
+  /** A pessoa disse de quem é a fala n. As respostas que se apoiam nela e citam o nome errado voltam para conferir: devolve os campos. As falas não mudam de número. */
+  function mudaVoz(c, falas, n, para) {
+    var f = falas[n - 1], de = f && String(f.quem), k = 0, volta = []; if (!f || !c.pessoas[para] || de === para) return volta; c.vozes = c.vozes || { grupo: [], falas: [] }; // quem escolheu à mão não vê a escolha desfeita ao preencher de novo
+    falas.forEach(function (x) { if (c.palavras[k]) c.palavras[k].ini = 1; if (x === f) x.p.forEach(function (w, j) { w.quem = para; c.palavras[k + j].quem = para; }); k += x.p.length; }); f.quem = para;
+    var errados = de.split('|').filter(function (x) { return x !== para; });
+    Object.keys(c.respostas || {}).forEach(function (id) {
+      var r = c.respostas[id], foi = false; r.partes.forEach(function (p) {
+        var v = p.provas.filter(function (x) { return x.fala === n; }); if (!v.length) return; v.forEach(function (x) { x.quem = para; }); p.avisos = (p.avisos || []).filter(function (a) { return !(a.t === 'voz' && a.n === n); });
+        if (citaPessoa(p, errados, c.pessoas)) { p.avisos.push({ t: 'voz', n: n, x: 'Quem falou neste trecho foi ' + rotulo(c.pessoas, para) + ': confira o nome no texto.' }); foi = true; }
+      }); if (foi) { r.ok = false; volta.push(id); }
+    });
+    return volta;
+  }
 
   /** A autorização da gravação dita na conversa: alguém fala em gravar e outra pessoa concorda logo depois. */
   var GRAVAR = /(^|[^a-zà-ÿ])grav(?:o|a|ar|ando|amos|ei|ou|ação|acao|ações|ado|ada|aremos|arei|ador)(?![a-zà-ÿ])/i;
@@ -123,6 +189,7 @@
       perguntas(c.campos).forEach(function (f) { // prazo dito de boca vira sugestão de data, nunca troca sozinha
         var x = r[f.id]; if (!x) return; x.partes.forEach(function (p) { if (p.cel) p.cel.forEach(function (t, k) { var s = /prazo|data|quando|at[eé]/i.test(f.tabela.colunas[k] || '') && I.dataRelativa(t, doDia(p)); if (s) { p.sugere = p.sugere || {}; p.sugere[k] = s; } }); else if (f.tipo === 'data' || /prazo/i.test(f.nome)) { var s = I.dataRelativa(p.v, doDia(p)); if (s) p.sugere = s; } });
       });
+      perguntas(c.campos).forEach(function (f) { var x = r[f.id]; if (x) x.partes.forEach(function (p) { var d = p.provas.filter(function (v) { return String(v.quem).indexOf('|') > 0; })[0]; if (d && citaPessoa(p, d.quem.split('|'), c.pessoas)) p.avisos.push({ t: 'voz', n: d.fala, x: 'Não deu para saber quem falou este trecho, se ' + rotulo(c.pessoas, d.quem) + '. Ouça e confira o nome.' }); }); });
       return r;
     });
   }
@@ -217,10 +284,10 @@
   function ouvidos(c, falas) { var r = c.registro; return c.respostas && falas.length ? I.nomesOuvidos(perguntas(c.modelo.campos), c.respostas, falas, { vocab: (r.nomes || []).concat(r.cliente || [], r.eu || []), ia: c.nomesIA, escutas: c.nomesEscuta }) : []; }
   /** O que ainda pede os olhos da pessoa, em ordem de gravidade. */
   function pendencias(campos, respostas) {
-    var G = { 'sem-prova': 0, numero: 0, digito: 0, nome: 0, escuta: 0, conflito: 1, deduzido: 1, grafia: 2, ano: 2 }, o = [];
+    var G = { 'sem-prova': 0, numero: 0, digito: 0, nome: 0, escuta: 0, voz: 0, conflito: 1, deduzido: 1, grafia: 2, ano: 2 }, o = [];
     perguntas(campos).forEach(function (f) { var r = respostas[f.id]; if (!r || r.ok) return; var g = 9; r.partes.forEach(function (p) { (p.avisos || []).forEach(function (a) { g = Math.min(g, G[a.t] === undefined ? 2 : G[a.t]); }); }); if (g < 9) o.push({ id: f.id, g: g }); });
     return o.sort(function (a, b) { return a.g - b.g; });
   }
 
-  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
+  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, vozes: vozes, mudaVoz: mudaVoz, semDono: semDono, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
 });

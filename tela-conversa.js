@@ -77,7 +77,7 @@
 
   // ───────────────────────── gravada: conferir e mandar preencher
   const paraCampo = (t) => { const d = new Date(t), z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
-  const custo = (seg) => { const v = 0.03 + seg / 3600 * 0.25; return v < 0.095 ? 'menos de 10 centavos de dólar' : 'perto de ' + (v < 1 ? Math.ceil(v * 20) * 5 + ' centavos de dólar' : 'US$ ' + v.toFixed(2).replace('.', ',')); };
+  const custo = (seg) => { const v = 0.035 + seg / 3600 * 0.3; return v < 0.095 ? 'menos de 10 centavos de dólar' : 'perto de ' + (v < 1 ? Math.ceil(v * 20) * 5 + ' centavos de dólar' : 'US$ ' + v.toFixed(2).replace('.', ',')); };
   function pronta() {
     const c = E.conv, cx = corpo(), dur = c.registro.dur; sub('Ouça se quiser. Depois é só mandar preencher.'); const f = faixa(); if (f) cx.append(f); if (c.interrompida && !aviso) cx.append(el('p', { class: 'faixa pede' }, 'Esta gravação foi interrompida, com ' + X.dura(dur) + ' guardados. Você pode continuar de onde parou.'));
     const t = el('div', { class: 'tira' }); cx.append(t); if (E.fita) X.tira(t, { env: E.fita.mix, dur }); else t.append(el('p', null, 'O áudio desta conversa foi apagado deste navegador.'));
@@ -104,9 +104,10 @@
     try {
       if (!c.palavras) {
         const ws = await O.transcreve({ ia: X.ia, fita: E.fita.mp3, env: E.fita.mix, envMic: E.fita.a, envAba: E.fita.b, vocab, sinal: ac.signal, prontos: c.prontos, avisa: (f, t) => ir(0, t > 1 ? 'parte ' + Math.min(t, f + 1) + ' de ' + t : ''), guarda: (k, p) => { c.prontos[k] = p; return X.salva(); } }); if (!vivo()) para();
-        if (ws.length < 4) { const e = new Error('Não ouvi ninguém falando neste áudio. Toque a gravação acima e confira se há voz.'); e.tipo = 'mudo'; c.prontos = []; throw e; } c.palavras = ws; c.prontos = []; c.pessoas = null; await X.salva();
+        if (ws.length < 4) { const e = new Error('Não ouvi ninguém falando neste áudio. Toque a gravação acima e confira se há voz.'); e.tipo = 'mudo'; c.prontos = []; throw e; } c.palavras = ws; c.prontos = []; c.pessoas = c.vozes = null; await X.salva();
       }
       X.refazFalas(); ir(1); if (!c.pessoas) { c.pessoas = await O.pessoas({ ia: X.ia, falas: E.falas, eu: r.eu, vocab, sinal: ac.signal }); if (!vivo()) para(); await X.salva(); }
+      if (!c.vozes) { ir(1, 'conferindo as vozes'); const v = await O.vozes({ ia: X.ia, palavras: c.palavras, pessoas: c.pessoas, arquivos: c.arquivos, sinal: ac.signal }); if (!vivo()) para(); if (v) { c.vozes = v; X.refazFalas(); await X.salva(); } } // null = não deu para perguntar: segue, e a pessoa troca à mão
       ir(2); const pedido = { ia: X.ia, campos: c.modelo.campos, falas: E.falas, pessoas: c.pessoas, registro: r, fixos: c.modelo.fixos, sinal: ac.signal, arquivos: c.arquivos }, resp = await O.preenche(pedido); if (!vivo()) para(); c.respostas = resp; c.nomesIA = pedido.nomes || []; c.nomesEscuta = {}; c.nomesAbertos = 0; c.ajustes = []; c.mensagem = null; c.etapa = 'conferindo'; if (!r.cliente) r.cliente = O.nomeDoCliente(c); await X.salva();
       ir(3); await revisa(c, ac.signal, vivo); if (!vivo()) return;
     } catch (e) {
@@ -121,7 +122,7 @@
   }
   X.ouveDeNovo = async () => { const c = E.conv, eu = E.caso, ac = new AbortController(); if (E.corre) return; if (!(c.ensaio && X.temChave()) && !(await X.podeMandar(ac.signal))) return; E.corre = { ac, paga: c }; X.toast('Ouvindo de novo os nomes, as datas e os valores…'); await revisa(c, ac.signal, () => eu === E.caso); if (eu !== E.caso) return; E.corre = null; if (E.conv === c && E.vista === 'confere') X.telas.confere(); if (c.semEscuta) X.toast(c.semEscuta, true); };
   X.preencheOutro = async (m) => { // o mesmo áudio, noutro documento: não paga a transcrição de novo
-    const v = E.conv, fita = E.fita, n = { id: X.novoId(), criado: Date.now(), etapa: 'gravada', modelo: { id: m.id, nome: m.nome, arquivo: m.arquivo, bytes: m.bytes, campos: JSON.parse(JSON.stringify(m.campos)), fixos: Object.assign({}, m.fixos) }, registro: JSON.parse(JSON.stringify(v.registro)), autoriza: v.autoriza, autorizaTexto: v.autorizaTexto, ensaio: v.ensaio, arquivos: v.arquivos, mix: v.mix, a: v.a, b: v.b, palavras: v.palavras, pessoas: v.pessoas, feitas: {}, prontos: [], somApagado: !fita };
+    const v = E.conv, fita = E.fita, n = { id: X.novoId(), criado: Date.now(), etapa: 'gravada', modelo: { id: m.id, nome: m.nome, arquivo: m.arquivo, bytes: m.bytes, campos: JSON.parse(JSON.stringify(m.campos)), fixos: Object.assign({}, m.fixos) }, registro: JSON.parse(JSON.stringify(v.registro)), autoriza: v.autoriza, autorizaTexto: v.autorizaTexto, ensaio: v.ensaio, arquivos: v.arquivos, mix: v.mix, a: v.a, b: v.b, palavras: v.palavras, pessoas: v.pessoas, vozes: v.vozes, feitas: {}, prontos: [], somApagado: !fita };
     if (fita) await K.poe('som', { mp3: fita.mp3, mix: fita.mix }, [n.id, 0]); E.modelo = null; await X.abreConversa(n, fita ? Object.assign({}, fita, { blocos: 1 }) : null); await X.salva(); X.vai('conversa', { topo: true }); preenche();
   };
   X.paraTudo = () => { if (E.corre) E.corre.ac.abort(); if (E.gravando) E.gravando.termina(); E.corre = null; X.paraSom(); aviso = null; };
