@@ -187,7 +187,7 @@
     return Promise.all(lotes.map(function (l) { return lote(l, 0); })).then(function () {
       var doDia = function (p) { var v = p.provas[0], x = v && c.falas[v.fala - 1], a = c.arquivos && c.arquivos.length > 1 && x && c.arquivos[x.arq]; return a && a.quando ? new Date(a.quando) : d0; }; // «sexta» conta do dia daquele áudio
       perguntas(c.campos).forEach(function (f) { // prazo dito de boca vira sugestão de data, nunca troca sozinha
-        var x = r[f.id]; if (!x) return; x.partes.forEach(function (p) { if (p.cel) p.cel.forEach(function (t, k) { var s = /prazo|data|quando|at[eé]/i.test(f.tabela.colunas[k] || '') && I.dataRelativa(t, doDia(p)); if (s) { p.sugere = p.sugere || {}; p.sugere[k] = s; } }); else if (f.tipo === 'data' || /prazo/i.test(f.nome)) { var s = I.dataRelativa(p.v, doDia(p)); if (s) p.sugere = s; } });
+        var x = r[f.id]; if (!x) return; x.partes.forEach(function (p) { if (p.cel) p.cel.forEach(function (t, k) { var s = /prazo|data|quando|at[eé]/i.test(f.tabela.colunas[k] || '') && I.dataRelativa(t, doDia(p)); if (s) { p.sugere = p.sugere || {}; p.sugere[k] = s + I.horaDita(t); } }); else if (f.tipo === 'data' || /prazo/i.test(f.nome)) { var s = I.dataRelativa(p.v, doDia(p)); if (s) p.sugere = s + I.horaDita(p.v); } });
       });
       perguntas(c.campos).forEach(function (f) { var x = r[f.id]; if (x) x.partes.forEach(function (p) { var d = p.provas.filter(function (v) { return String(v.quem).indexOf('|') > 0; })[0]; if (d && citaPessoa(p, d.quem.split('|'), c.pessoas)) p.avisos.push({ t: 'voz', n: d.fala, x: 'Não deu para saber quem falou este trecho, se ' + rotulo(c.pessoas, d.quem) + '. Ouça e confira o nome.' }); }); });
       return r;
@@ -243,7 +243,8 @@
   }
 
   // ───────────────────────── 6. mensagem para o cliente
-  function resumo(campos, respostas) { return perguntas(campos).map(function (f) { var r = respostas[f.id]; return r && r.partes.length ? '- ' + f.nome + ': ' + r.partes.map(I.textoDaParte).join('; ') : ''; }).filter(Boolean).join('\n'); }
+  var FALTA_CONFIRMAR = ' (a confirmar)';
+  function resumo(campos, respostas) { return perguntas(campos).map(function (f) { var r = respostas[f.id], t = r && r.partes.length ? r.partes.map(I.textoDaParte).join('; ') : ''; return t ? '- ' + f.nome + ': ' + t + (r.status !== 'pedido' ? '' : r.ok && t.slice(-FALTA_CONFIRMAR.length) !== FALTA_CONFIRMAR ? ' (confirmado pelo profissional)' : ' (pedido, ainda sem resposta)') : ''; }).filter(Boolean).join('\n'); }
   var SOBRA = /^(?:outras? |demais )?(?:observa[cç][oõ]es|observa[cç][aã]o|anota[cç][oõ]es|coment[aá]rios|informa[cç][oõ]es (?:adicionais|complementares))/i; // lugar para o que sobra: vazio não é pergunta esquecida
   function faltas(campos, respostas) { return perguntas(campos).filter(function (f) { var r = respostas[f.id]; return (!r || !r.partes.length) && !(r && r.dispensa) && f.quem === 'conversa' && !SOBRA.test(f.nome); }); }
   var VAGAS = /^(d[aeo]s?|em|n[ao]|por|para|com|ou|nome|numero|cliente|empresa|completo|atual|combinad[oa]s?)$/;
@@ -284,10 +285,10 @@
   function ouvidos(c, falas) { var r = c.registro; return c.respostas && falas.length ? I.nomesOuvidos(perguntas(c.modelo.campos), c.respostas, falas, { vocab: (r.nomes || []).concat(r.cliente || [], r.eu || []), ia: c.nomesIA, escutas: c.nomesEscuta }) : []; }
   /** O que ainda pede os olhos da pessoa, em ordem de gravidade. */
   function pendencias(campos, respostas) {
-    var G = { 'sem-prova': 0, numero: 0, digito: 0, nome: 0, escuta: 0, voz: 0, conflito: 1, deduzido: 1, grafia: 2, ano: 2 }, o = [];
+    var G = { 'sem-prova': 0, numero: 0, digito: 0, nome: 0, escuta: 0, voz: 0, conflito: 1, deduzido: 1, pedido: 1, grafia: 2, ano: 2 }, o = [];
     perguntas(campos).forEach(function (f) { var r = respostas[f.id]; if (!r || r.ok) return; var g = 9; r.partes.forEach(function (p) { (p.avisos || []).forEach(function (a) { g = Math.min(g, G[a.t] === undefined ? 2 : G[a.t]); }); }); if (g < 9) o.push({ id: f.id, g: g }); });
     return o.sort(function (a, b) { return a.g - b.g; });
   }
 
-  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, vozes: vozes, mudaVoz: mudaVoz, semDono: semDono, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
+  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, vozes: vozes, mudaVoz: mudaVoz, semDono: semDono, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, FALTA_CONFIRMAR: FALTA_CONFIRMAR, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
 });

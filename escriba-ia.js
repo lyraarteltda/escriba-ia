@@ -209,7 +209,7 @@
     op = op || {}; var T = indice(falas), porId = {}, o = {}; (cru && cru.campos || []).forEach(function (c) { if (c && c.id !== undefined) porId[String(c.id).toLowerCase()] = c; });
     campos.forEach(function (c) {
       var r = porId[c.id], res = o[c.id] = { status: 'nao_dito', partes: [], marcas: [], nota: '' }; if (!r) return;
-      res.nota = semIndices(limpaTexto(r.nota), falas); var st = String(r.status || '').toLowerCase(); st = /conflito/.test(st) ? 'conflito' : /deduz/.test(st) ? 'deduzido' : /nao|não/.test(st) ? 'nao_dito' : 'dito';
+      res.nota = semIndices(limpaTexto(r.nota), falas); var st = String(r.status || '').toLowerCase(); st = /conflito/.test(st) ? 'conflito' : /deduz/.test(st) ? 'deduzido' : /pedid|propost/.test(st) ? (c.colunas || /^(longo|lista|opcao)$/.test(c.tipo) ? 'dito' : 'pedido') : /nao|não/.test(st) ? 'nao_dito' : 'dito';
       var ps = Array.isArray(r.partes) ? r.partes : r.valor !== undefined ? [].concat(r.valor).map(function (v) { return { v: v, l: r.linhas, q: r.trechos }; }) : [];
       ps.forEach(function (p) {
         if (typeof p === 'string') p = { v: p }; if (!p) return;
@@ -338,6 +338,7 @@
     }
     if (st === 'deduzido') parte.avisos.push({ t: 'deduzido', x: 'Ninguém disse assim: é uma conclusão da IA.' });
     if (st === 'conflito') parte.avisos.push({ t: 'conflito', x: 'A conversa traz mais de uma versão disto.' });
+    if (st === 'pedido') parte.avisos.push({ t: 'pedido', x: 'Um lado pediu, e o outro não respondeu nesta conversa.' });
   }
 
   // ───────────────────────── segunda escuta: o que ouvir de novo e como comparar
@@ -408,6 +409,12 @@
     return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
   }
 
+  /** A hora dita junto de «segunda-feira às 14h», para a data sugerida não a perder: «, às 14h» ou nada. */
+  function horaDita(texto) {
+    var m = /(?:^|[\s,;(])((?:às|as|a partir das|depois das|antes das|até as|até às|entre as|das|por volta das|pelas)\s+\d{1,2}(?:\s*h(?:oras?)?(?![a-zà-ú])(?:\s*\d{1,2})?|:\d{2}|(?=\s*(?:$|[.,;)]|e\s|às|d[ae]\s+(?:manhã|tarde|noite))))(?:\s+(?:e|às|as|até as|até às)\s+(?:meia(?![a-zà-ú])|\d{1,2}(?:\s*h(?:oras?)?(?![a-zà-ú])(?:\s*\d{1,2})?|:\d{2})?))?(?:\s+d[ae]\s+(?:manhã|tarde|noite))?|(?:de|pela|à)\s+(?:manhã|tarde|noite)(?![a-zà-ú])|(?:ao\s+)?meio[- ]dia)/i.exec(String(texto || ''));
+    return m ? ', ' + m[1].trim() : '';
+  }
+
   // ───────────────────────── JSON que os modelos devolvem
   function objetoInteiro(s) { var i = s.indexOf('{'); if (i < 0) return null; var n = 0, asp = false, e = false; for (var j = i; j < s.length; j++) { var c = s[j]; if (e) { e = false; continue; } if (c === '\\') { e = asp; continue; } if (c === '"') asp = !asp; else if (!asp) { if (c === '{') n++; else if (c === '}' && --n === 0) return s.slice(i, j + 1); } } return null; }
   function leJson(s) {
@@ -435,7 +442,7 @@
       usu: 'DOCUMENTO:\n' + textoDoc };
   }
   function pedidoPessoas(L, op) {
-    return { sis: 'Você identifica quem é quem numa conversa de trabalho transcrita. ' + DADO + ' Uma das pessoas é o profissional que atende (faz as perguntas, explica o serviço, o preço e os próximos passos). As outras são clientes ou participantes. Responda só com JSON: {"pessoas":[{"id":"p1","papel":"profissional|cliente|participante","nome":"nome dito na conversa ou vazio"}]}. Use um nome só se ele aparece na conversa ou nos dados informados.',
+    return { sis: 'Você identifica quem é quem numa conversa de trabalho transcrita. ' + DADO + ' O profissional é quem atende: faz as perguntas, explica o serviço, o preço e os próximos passos. Cliente é quem pede, conta o próprio caso ou passa os próprios dados. Os outros são participantes. O profissional pode não falar nenhuma vez: em mensagens de voz é comum só o cliente falar. Quem chama alguém pelo nome («Oi, Renata») não é essa pessoa; quem se apresenta («Aqui é a Patrícia») é. Responda só com JSON: {"pessoas":[{"id":"p1","papel":"profissional|cliente|participante","nome":"nome dito na conversa ou vazio"}]}. Use um nome só se ele aparece na conversa ou nos dados informados.',
       usu: 'DADOS INFORMADOS: profissional: ' + (op.eu || 'não informado') + '; cliente e outros nomes: ' + (op.vocab && op.vocab.length ? op.vocab.join(', ') : 'não informados') + '.\n\nCONVERSA:\n' + L };
   }
   /** O texto acusa a voz trocada. `gente` = «p1 = Marta, profissional; …»; L = as falas com a etiqueta que a máquina deu. */
@@ -458,12 +465,12 @@
     return { sis: 'Você preenche o documento de um profissional brasileiro a partir da transcrição numerada de uma conversa. ' + DADO + '\n' +
       '1. Use só o que foi dito. O que ninguém disse fica com "status":"nao_dito" e "partes":[]. É normal faltar informação: nunca complete, calcule ou suponha.\n' +
       '2. Cada parte traz "l": os números das falas que provam aquilo, e "q": 1 a 3 trechos literais dessas falas, copiados letra por letra, curtos (3 a 20 palavras), que contêm o dado. A linha [0] são os dados do registro (data, hora, nomes informados): pode ser usada para a data da reunião e para a grafia dos nomes.\n' +
-      '3. Tipos. nome, texto, data, valor, numero, telefone, documento, email, endereco: UMA parte, só com o dado, sem frase em volta, em linguagem profissional (gíria vira registro formal, sem classificar juridicamente o que ninguém classificou). longo: uma parte por frase, em terceira pessoa, linguagem profissional e direta, na ordem dos fatos; "p":true na frase que abre um parágrafo novo. lista: uma parte por item, curto. tabela: uma parte por linha, com "cel" na ordem das colunas. opcao: "v" com o número da opção (ou das opções, se couber mais de uma); "extra" se a opção pede um texto.\n' +
+      '3. Tipos. nome, texto, data, valor, numero, telefone, documento, email, endereco: UMA parte, só com o dado, sem frase em volta, em linguagem profissional (gíria vira registro formal, sem classificar juridicamente o que ninguém classificou). Só no tipo texto, a condição dita junto do dado entra com ele («até R$ 900,00, com a instalação»); valor, data, numero e nome levam só o dado, sem «por mês» nem condição. longo: uma parte por frase, em terceira pessoa, linguagem profissional e direta, na ordem dos fatos; "p":true na frase que abre um parágrafo novo. lista: uma parte por item, curto. tabela: uma parte por linha, com "cel" na ordem das colunas. opcao: "v" com o número da opção (ou das opções, se couber mais de uma); "extra" se a opção pede um texto.\n' +
       '4. data em dd/mm/aaaa; se o ano ou o dia não foi dito, escreva só o que foi dito. valor como R$ 1.480,00. Prazo dito de boca («até sexta») fica como foi dito, sem calcular a data.\n' +
-      '5. Se duas falas se contradizem, use "status":"conflito", escreva a versão mais recente e explique as duas em "nota", sem citar número de fala. Se alguém se corrigiu, vale a correção. Se é conclusão sua, e não algo dito, "status":"deduzido", com a razão em "nota".\n' +
+      '5. Se duas falas se contradizem, use "status":"conflito", escreva a versão mais recente e explique as duas em "nota", sem citar número de fala. Se alguém se corrigiu, vale a correção. Se é conclusão sua, e não algo dito, "status":"deduzido", com a razão em "nota". Compromisso que depende dos dois lados (visita, reunião, prazo, entrega) só está combinado se o outro aceitou: quando um pediu ou propôs e o outro não respondeu, num campo de UMA parte, use "status":"pedido", escreva o que foi pedido e diga em "nota" quem pediu. O que a pessoa conta de si (o que quer, quanto pode gastar, quando quer começar) é "dito".\n' +
       '6. Quem disse o quê importa: não atribua ao cliente o que o profissional disse. Mantenha toda negação («não assinei», «sem registro»). Fala marcada com duas pessoas («A ou B») é de uma delas, e não se sabe qual: escreva o que foi dito, sem dizer quem disse.\n' +
       '7. Nomes: use a grafia da linha [0] quando houver. Em "nomes", liste cada nome próprio de pessoa, empresa, bairro ou rua que você escreveu nas partes, com a mesma grafia.\n' +
-      'Tudo em português do Brasil. Responda só com JSON: {"campos":[{"id":"c1","status":"dito|deduzido|nao_dito|conflito","partes":[{"v":"","l":[12],"q":["trecho literal"]}],"nota":""}],"nomes":["Nome Próprio"]} com todos os campos da lista, na mesma ordem.',
+      'Tudo em português do Brasil. Responda só com JSON: {"campos":[{"id":"c1","status":"dito|deduzido|nao_dito|conflito|pedido","partes":[{"v":"","l":[12],"q":["trecho literal"]}],"nota":""}],"nomes":["Nome Próprio"]} com todos os campos da lista, na mesma ordem.',
       usu: 'CAMPOS (id | nome | tipo | dica):\n' + C + '\n\nCONVERSA:\n[0] DADOS DO REGISTRO: ' + op.registro + '\n' + L };
   }
   function pedidoConcordancia(paras, quem) {
@@ -471,7 +478,7 @@
       usu: 'QUEM É QUEM: ' + quem + '\n\nDOCUMENTO:\n' + paras };
   }
   function pedidoMensagem(resumo, op) {
-    return { sis: 'Você escreve a mensagem que um profissional brasileiro manda ao cliente, pelo WhatsApp, logo depois de uma conversa. ' + DADO + ' Regras:\n1. Comece com «Olá, » e o primeiro nome do cliente. Tom cordial e direto, sem elogio e sem frase feita.\n2. Conteúdo, nesta ordem: o que ficou combinado na conversa (preço e condições, se foram ditos); o que o cliente ficou de fazer ou mandar, e até quando; o que o profissional ficou de fazer, e quando. Nenhuma pergunta aqui: elas vão à parte, em "perguntas".\n3. De 3 a 9 linhas curtas, com uma linha em branco entre os blocos. Não reconte o caso nem os fatos sensíveis.\n4. Só o que foi dito: não prometa, não invente prazo nem preço, não calcule datas, não dê opinião jurídica, contábil ou técnica.\n5. Português do Brasil com todos os acentos. Sem negrito, sem emoji, sem travessão, sem assinatura.\n6. "perguntas": UMA entrada para CADA item de «O QUE FALTOU PERGUNTAR», na mesma ordem, com "campo" igual ao da lista. "pergunta" é uma frase curta para o cliente responder, mesmo que ele tenha dito que manda depois. Fica "" só quando a resposta não é do cliente, e sim decisão ou serviço do profissional. Lista vazia se nada faltou.\nResponda só com JSON: {"mensagem":"","perguntas":[{"campo":"","pergunta":""}]}',
+    return { sis: 'Você escreve a mensagem que um profissional brasileiro manda ao cliente, pelo WhatsApp, logo depois de uma conversa. ' + DADO + ' Regras:\n1. Comece com «Olá, » e o primeiro nome do cliente. Tom cordial e direto, sem elogio e sem frase feita.\n2. Conteúdo, nesta ordem: o que ficou combinado na conversa (preço e condições, se foram ditos); o que o cliente ficou de fazer ou mandar, e até quando; o que o profissional ficou de fazer, e quando. Nenhuma pergunta aqui: elas vão à parte, em "perguntas".\n3. De 3 a 9 linhas curtas, com uma linha em branco entre os blocos. Não reconte o caso nem os fatos sensíveis.\n4. Só o que foi dito: não prometa, não invente prazo nem preço, não calcule datas, não dê opinião jurídica, contábil ou técnica. Pedido que o profissional não respondeu na conversa não está combinado: diga que recebeu o pedido e que falta confirmar, sem aceitar nem recusar. Se o registro diz «confirmado pelo profissional», confirme.\n5. Português do Brasil com todos os acentos. Sem negrito, sem emoji, sem travessão, sem assinatura.\n6. "perguntas": UMA entrada para CADA item de «O QUE FALTOU PERGUNTAR», na mesma ordem, com "campo" igual ao da lista. "pergunta" é uma frase curta para o cliente responder, mesmo que ele tenha dito que manda depois. Fica "" só quando a resposta não é do cliente, e sim decisão ou serviço do profissional. Lista vazia se nada faltou.\nResponda só com JSON: {"mensagem":"","perguntas":[{"campo":"","pergunta":""}]}',
       usu: 'PROFISSIONAL: ' + (op.eu || '') + '\nCLIENTE: ' + (op.cliente || '') + '\n\nCONVERSA:\n' + (op.conversa || '') + '\n\nO QUE FICOU REGISTRADO NO DOCUMENTO:\n' + resumo + '\n\nO QUE FALTOU PERGUNTAR:\n' + (op.faltas && op.faltas.length ? op.faltas.map(function (f) { return '- ' + f; }).join('\n') : 'nada') };
   }
   var ESCUTA = 'Você ouve um recorte curto de uma conversa em português do Brasil e escreve EXATAMENTE o que se ouve, palavra por palavra, com números, datas e valores em algarismos. Não corrija, não resuma, não complete, não comente. O que não der para entender vira [inaudível]. Responda só com o texto ouvido.';
@@ -579,7 +586,7 @@
   return {
     cria: cria, TRANSCRITOR: TRANSCRITOR, SEGUNDO: SEGUNDO, LEVE: LEVE, ESCRITORES: ESCRITORES, PAGOS: PAGOS, PRECOS: PRECOS,
     norma: norma, fatias: fatias, som: som, somDeNome: somDeNome, temNome: temNome, mesmoSom: mesmoSom, nomesOuvidos: nomesOuvidos, paraOuvirNomes: paraOuvirNomes, trocaNome: trocaNome, trocaNaFita: trocaNaFita, grafiaNova: grafiaNova, paresDeNome: paresDeNome, cadastro: cadastro, temConta: temConta, semIndices: semIndices, parecido: parecido, numeros: numeros, faltamNumeros: faltamNumeros, digitos: digitos, limpaTexto: limpaTexto, semAcentos: semAcentos, leJson: leJson, leTranscricao: leTranscricao,
-    emFalas: emFalas, linhas: linhas, relogio: relogio, localiza: localiza, falaInteira: falaInteira, confere: confere, avalia: avalia, textoDaParte: textoDaParte, paraOuvir: paraOuvir, comparaEscuta: comparaEscuta, dataRelativa: dataRelativa,
+    emFalas: emFalas, linhas: linhas, relogio: relogio, localiza: localiza, falaInteira: falaInteira, confere: confere, avalia: avalia, textoDaParte: textoDaParte, paraOuvir: paraOuvir, comparaEscuta: comparaEscuta, dataRelativa: dataRelativa, horaDita: horaDita, dataDoAudio: dataDoAudio,
     pedidoModelo: pedidoModelo, pedidoPessoas: pedidoPessoas, pedidoVozes: pedidoVozes, pedidoDono: pedidoDono, pedidoPreencher: pedidoPreencher, pedidoConcordancia: pedidoConcordancia, pedidoMensagem: pedidoMensagem, trocaDeConcordancia: trocaDeConcordancia
   };
 });

@@ -124,20 +124,28 @@ window.EscribaGrava = (function () {
     const mix = new Uint8Array(Math.round(t * S.POR_SEG) + 1); let p = 0; envs.forEach((e) => { mix.set(e.subarray(0, Math.max(0, mix.length - p)), p); p += e.length; });
     return { mp3: S.junta(pecas), mix, arquivos: lista, recusados };
   }
-  const NO_NOME = /(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?([0-2]\d|3[01])(?:(?:[ _T.\-]{1,3}|\s+(?:at|às|as)\s+)([01]\d|2[0-3])[.\-_h:]?([0-5]\d)(?!\d{3}))?/;
+  // 2026-12-22 at 09.14.33, 20261222_091433, 20261222091433 · Samsung: 261222_091433 · escrito à mão: 22-12-2026 14h30
+  const HORA = '([01]\\d|2[0-3])', MIN = '([0-5]\\d)(?!\\d{3})', ENTRE = '(?:[ _T.\\-]{1,3}|\\s+(?:at|às|as|à\\(s\\))\\s+';
+  const A_M_D = new RegExp('(20\\d\\d)[-_.]?(0[1-9]|1[0-2])[-_.]?([0-2]\\d|3[01])(?:' + ENTRE + '|(?=\\d{6}(?!\\d)))' + HORA + '[.\\-_h:]?' + MIN + ')?'), AMD = /(?:^|\D)(2\d)(0[1-9]|1[0-2])([0-2]\d|3[01])_([01]\d|2[0-3])([0-5]\d)[0-5]\d(?!\d)/, D_M_A = new RegExp('(?:^|\\D)([0-2]?\\d|3[01])[-_.](0?[1-9]|1[0-2])[-_.](20\\d\\d)(?!\\d)(?:' + ENTRE + ')' + HORA + '[.\\-_h:]' + MIN + ')?');
+  /** [ano, mês, dia, hora, minuto] que o nome conta, ou null. O Mac guarda «às» em duas letras: junta antes de ler. */
+  function dataNoNome(nome) {
+    const n = String(nome || '').normalize('NFC'), h = (x) => (x === undefined ? null : +x); let m = A_M_D.exec(n);
+    if (m && m[4] && /GMT$/.test(n.slice(0, m.index))) { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])); return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()]; } // o Zoom escreve a hora de Greenwich
+    if (m) return [+m[1], +m[2], +m[3], h(m[4]), h(m[5])]; if ((m = AMD.exec(n))) return [2000 + +m[1], +m[2], +m[3], +m[4], +m[5]]; if ((m = D_M_A.exec(n))) return [+m[3], +m[2], +m[1], h(m[4]), h(m[5])]; return null;
+  }
   /**
-   * A data que o nome do arquivo conta (WhatsApp, gravador do celular); senão, a data do arquivo: { quando, semHora }.
+   * A data que o nome do arquivo conta (WhatsApp, Zoom, Meet, Teams, gravador do celular); senão, a data do arquivo: { quando, semHora }.
    * «PTT-20261207-WA0002» diz só o dia: 0002 é a ordem do áudio, não a hora. A hora vem do arquivo, se ele for do mesmo dia.
    */
   function quando(a) {
-    const m = NO_NOME.exec(a.name), t = a.lastModified || Date.now(); if (!m) return { quando: t, semHora: false };
-    if (m[4]) return { quando: +new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), semHora: false, doNome: true }; const d = new Date(t); if (d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3]) return { quando: t, semHora: false, doNome: true };
-    return { quando: +new Date(+m[1], +m[2] - 1, +m[3], 12), semHora: true, doNome: true };
+    const m = dataNoNome(a.name), t = a.lastModified || Date.now(); if (!m) return { quando: t, semHora: false };
+    if (m[3] !== null) return { quando: +new Date(m[0], m[1] - 1, m[2], m[3], m[4]), semHora: false, doNome: true }; const d = new Date(t); if (d.getFullYear() === m[0] && d.getMonth() === m[1] - 1 && d.getDate() === m[2]) return { quando: t, semHora: false, doNome: true };
+    return { quando: +new Date(m[0], m[1] - 1, m[2], 12), semHora: true, doNome: true };
   }
-  /** Ordem da conversa: pelo nome, que no WhatsApp e no gravador segue o tempo; pelo dia primeiro, quando todos os nomes contam o dia. */
+  /** Ordem da conversa: pelo nome, que no WhatsApp e no gravador segue o tempo; pelo dia primeiro, quando todos os nomes contam o dia, e pela hora, quando todos a contam. */
   function ordena(arqs) {
-    const dia = (a) => { const m = NO_NOME.exec(a.name); return m ? m[1] + m[2] + m[3] : ''; }, todos = arqs.every(dia);
-    return arqs.slice().sort((a, b) => (todos && dia(a).localeCompare(dia(b))) || a.name.localeCompare(b.name, 'pt', { numeric: true }));
+    const l = arqs.map((a) => ({ a, d: dataNoNome(a.name), t: a.name.replace(/\.[^.]+$/, '') })), todos = l.every((x) => x.d), horas = todos && l.every((x) => x.d[3] !== null), n = (x) => (todos ? ((x.d[0] * 100 + x.d[1]) * 100 + x.d[2]) * 10000 + (horas ? x.d[3] * 100 + x.d[4] : 0) : 0);
+    return l.sort((x, y) => n(x) - n(y) || x.t.localeCompare(y.t, 'pt', { numeric: true })).map((x) => x.a);
   }
   /** A data da conversa: a do áudio mais antigo entre os que contam o dia no nome; se nenhum conta, a do primeiro. */
   function comeco(lista) { return lista.filter((a) => a.doNome).sort((a, b) => a.quando - b.quando)[0] || lista[0]; }
