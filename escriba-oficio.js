@@ -179,10 +179,24 @@
   function resumo(campos, respostas) { return perguntas(campos).map(function (f) { var r = respostas[f.id]; return r && r.partes.length ? '- ' + f.nome + ': ' + r.partes.map(I.textoDaParte).join('; ') : ''; }).filter(Boolean).join('\n'); }
   var SOBRA = /^(?:outras? |demais )?(?:observa[cç][oõ]es|observa[cç][aã]o|anota[cç][oõ]es|coment[aá]rios|informa[cç][oõ]es (?:adicionais|complementares))/i; // lugar para o que sobra: vazio não é pergunta esquecida
   function faltas(campos, respostas) { return perguntas(campos).filter(function (f) { var r = respostas[f.id]; return (!r || !r.partes.length) && !(r && r.dispensa) && f.quem === 'conversa' && !SOBRA.test(f.nome); }); }
+  var VAGAS = /^(d[aeo]s?|em|n[ao]|por|para|com|ou|nome|numero|cliente|empresa|completo|atual|combinad[oa]s?)$/;
+  /** O texto fala deste campo? Procura o começo das palavras do nome dele. */
+  function falaDe(t, nome) {
+    var m = I.fatias(t), w = I.fatias(nome).filter(function (x) { return x.length > 1; }), fortes = w.filter(function (x) { return !VAGAS.test(x); });
+    return (fortes.length ? fortes : w).some(function (x) { var k = x.length < 5 ? x : x.slice(0, Math.min(6, x.length - 1)); return m.some(function (y) { return x.length < 4 ? y === x : y.indexOf(k) === 0; }); });
+  }
+  /** Campos em branco que a mensagem não parece pedir: lembrete para quem lê, não acusação. */
+  function foraDaMensagem(t, campos, respostas) { return faltas(campos, respostas).map(function (f) { return f.nome; }).filter(function (n) { return !falaDe(t, n); }); }
+  /** As perguntas entram por aqui, uma por campo em branco: escrita corrida, a IA esquecia alguma. O que o texto já pergunta não se repete. */
+  function comPerguntas(t, lista) {
+    var q = (Array.isArray(lista) ? lista : []).map(function (p) { return { c: I.limpaTexto(p && p.campo), p: I.limpaTexto(p && p.pergunta).replace(/\*+/g, '').replace(/\s*[—–]\s*/g, ', ').replace(/^\s*\d{1,2}[.)]\s*/, '').replace(/\s+/g, ' ') }; });
+    q = q.filter(function (x, k) { return x.p && !(/\?/.test(t) && x.c && falaDe(t, x.c)) && q.findIndex(function (y) { return y.p === x.p; }) === k; }).slice(0, 8); if (!q.length) return t;
+    return t.trim() + '\n\nPara completar o documento, me responda, por favor:\n' + (q.length < 2 ? q[0].p : q.map(function (x, k) { return (k + 1) + '. ' + x.p; }).join('\n'));
+  }
   function mensagem(c) {
     var L = c.falas ? I.linhas(c.falas, function (id) { return paraIA(c.pessoas || {}, id); }, c.arquivos) : '', res = resumo(c.campos, c.respostas), fl = faltas(c.campos, c.respostas).map(function (f) { return f.nome; });
-    return c.ia.escreve(I.pedidoMensagem(res, { eu: c.registro.eu, cliente: c.registro.cliente || nomeDoCliente(c), faltas: fl.slice(0, 12), conversa: L }), { sinal: c.sinal, max: 4000, serve: function (j) { return typeof j.mensagem !== 'string' || j.mensagem.trim().length < 20 ? false : I.semAcentos(j.mensagem) ? ACENTOS : true; } }).then(function (j) {
-      var t = I.limpaTexto(j.mensagem).replace(/\*+/g, '').replace(/\s*[—–]\s*/g, ', ').replace(/\n{3,}/g, '\n\n'); if (!/(^|\n)\s*2[.)]\s/.test(t)) t = t.replace(/(^|\n)\s*1[.)]\s+/, '$1'); // uma pergunta só não precisa de número
+    return c.ia.escreve(I.pedidoMensagem(res, { eu: c.registro.eu, cliente: c.registro.cliente || nomeDoCliente(c), faltas: fl.slice(0, 12), conversa: L }), { sinal: c.sinal, max: 4000, serve: function (j) { return typeof j.mensagem !== 'string' || j.mensagem.trim().length < 20 ? false : I.semAcentos(j.mensagem + ' ' + (Array.isArray(j.perguntas) ? j.perguntas : []).map(function (p) { return (p && p.pergunta) || ''; }).join(' ')) ? ACENTOS : true; } }).then(function (j) {
+      var t = I.limpaTexto(j.mensagem).replace(/\*+/g, '').replace(/\s*[—–]\s*/g, ', ').replace(/\n{3,}/g, '\n\n'); if (!/(^|\n)\s*2[.)]\s/.test(t)) t = t.replace(/(^|\n)\s*1[.)]\s+/, '$1'); t = comPerguntas(t, j.perguntas); // uma pergunta só não precisa de número
       var nums = I.faltamNumeros(t.replace(/(^|\n)\s*\d{1,2}[.)]\s/g, '$1'), res + ' ' + L + ' ' + linhaZero(c.registro) + ' ' + fl.join(' '), 'texto');
       return { texto: t, avisos: nums.length ? ['Confira: ' + (nums.length > 1 ? 'os números ' + nums.join(', ') + ' não foram ditos' : 'o número ' + nums[0] + ' não foi dito') + ' na conversa.'] : [] };
     });
@@ -203,10 +217,10 @@
   function ouvidos(c, falas) { var r = c.registro; return c.respostas && falas.length ? I.nomesOuvidos(perguntas(c.modelo.campos), c.respostas, falas, { vocab: (r.nomes || []).concat(r.cliente || [], r.eu || []), ia: c.nomesIA, escutas: c.nomesEscuta }) : []; }
   /** O que ainda pede os olhos da pessoa, em ordem de gravidade. */
   function pendencias(campos, respostas) {
-    var G = { 'sem-prova': 0, numero: 0, nome: 0, escuta: 0, conflito: 1, deduzido: 1, grafia: 2, ano: 2 }, o = [];
+    var G = { 'sem-prova': 0, numero: 0, digito: 0, nome: 0, escuta: 0, conflito: 1, deduzido: 1, grafia: 2, ano: 2 }, o = [];
     perguntas(campos).forEach(function (f) { var r = respostas[f.id]; if (!r || r.ok) return; var g = 9; r.partes.forEach(function (p) { (p.avisos || []).forEach(function (a) { g = Math.min(g, G[a.t] === undefined ? 2 : G[a.t]); }); }); if (g < 9) o.push({ id: f.id, g: g }); });
     return o.sort(function (a, b) { return a.g - b.g; });
   }
 
-  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, faltas: faltas, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
+  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
 });

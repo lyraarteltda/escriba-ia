@@ -18,6 +18,15 @@ const ApiKeyManager = (function () {
   const limpa = function (v) { return v.replace(/[\s"'“”]+/g, ''); };
   function diz(el, k) { const outra = k && /^(sk-|sk_|hf_|gsk_)/.test(k); el.className = 'key-status' + (outra ? ' ruim' : k ? ' saved' : ''); el.textContent = outra ? 'Esta chave é de outro serviço. Aqui vai a do Google.' : k ? 'Chave guardada neste navegador.' : 'Nenhuma chave guardada.'; }
 
+  /** Chave colada errado aparece aqui, e não só na primeira conversa. A pergunta ao Google não gasta nada; sem resposta, fica só «guardada». */
+  let tConfere = 0;
+  function confere(st, k) {
+    clearTimeout(tConfere); if (!/^[\w.-]{20,}$/.test(k) || st.classList.contains('ruim')) return;
+    tConfere = setTimeout(function () {
+      if (window.Escriba) window.Escriba.ia.reconhece(k).then(function (r) { if (getKey('gemini') !== k || !st.isConnected || (!r.sim && !r.erro)) return; st.className = 'key-status ' + (r.sim ? 'saved' : 'ruim'); st.textContent = r.sim ? 'O Google reconheceu a chave. Ela fica guardada só neste navegador.' : r.erro; });
+    }, 500);
+  }
+
   function renderInputs(containerId) {
     const cx = document.getElementById(containerId || 'key-inputs'); if (!cx) return; cx.textContent = '';
     ENABLED_SERVICES.forEach(function (s) {
@@ -25,7 +34,7 @@ const ApiKeyManager = (function () {
       g.className = 'key-input-group'; l.htmlFor = id; l.textContent = c.name; w.className = 'key-input-wrapper';
       i.type = 'password'; i.id = id; i.placeholder = c.placeholder; i.autocomplete = 'off'; i.spellcheck = false; i.value = getKey(s); i.setAttribute('data-service', s);
       b.type = 'button'; b.className = 'key-toggle'; b.textContent = 'Mostrar'; b.addEventListener('click', function () { const m = i.type === 'password'; i.type = m ? 'text' : 'password'; b.textContent = m ? 'Ocultar' : 'Mostrar'; });
-      st.setAttribute('role', 'status'); diz(st, getKey(s)); i.addEventListener('input', function () { const v = limpa(i.value); setKey(s, v); diz(st, v); updateContinueButton(); });
+      st.setAttribute('role', 'status'); diz(st, getKey(s)); i.addEventListener('input', function () { const v = limpa(i.value); setKey(s, v); diz(st, v); confere(st, v); updateContinueButton(); });
       w.append(i, b); g.append(l, w, st); cx.appendChild(g);
     });
     setupKeyScreenButtons(); updateContinueButton();

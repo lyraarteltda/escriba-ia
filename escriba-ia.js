@@ -85,6 +85,20 @@
     fecha(); return o;
   }
   function digitos(s) { return String(s).replace(/\D/g, ''); }
+  // ───────────────────────── CPF e CNPJ: os dois últimos dígitos provam os outros
+  var PESOS = { CPF: [[10, 9, 8, 7, 6, 5, 4, 3, 2], [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]], CNPJ: [[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]] };
+  function contaFecha(d, pesos) { var s = 0; pesos.forEach(function (p, i) { s += (d.charCodeAt(i) - 48) * p; }); s %= 11; return (s < 2 ? 0 : 11 - s) === +d[pesos.length]; }
+  /**
+   * O número de um campo que se chama CPF ou CNPJ → { v: com os pontos no lugar, erro: '' ou o que não fecha }. null = o campo não é desses, ou
+   * o texto não é um número só. Desde julho de 2026 o CNPJ pode trazer letras: cada uma vale o código ASCII dela menos 48, como o dígito.
+   */
+  function cadastro(nome, v) {
+    var n = ' ' + semAcento(nome || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ', cpf = / cpf /.test(n), cnpj = / cnpj /.test(n); if (!cpf && !cnpj) return null;
+    var t = String(v || '').trim(), d = t.toUpperCase().replace(/[\s.\/-]+/g, ''), q = cpf && /^\d{11}$/.test(d) ? 'CPF' : cnpj && /^[0-9A-Z]{12}\d\d$/.test(d) && digitos(d).length > 7 ? 'CNPJ' : '';
+    if (!q) return /^\d{6,18}$/.test(d) && !/ (rg|cnh|oab|pis|ctps|identidade|passaporte|inscricao|documento|documentos) /.test(n) ? { v: t, erro: (cpf && cnpj ? 'Um CPF tem 11 dígitos e um CNPJ tem 14' : cpf ? 'Um CPF tem 11 dígitos' : 'Um CNPJ tem 14 dígitos') + ', e aqui há ' + d.length + '.' } : null;
+    var certo = !/^(.)\1+$/.test(d) && PESOS[q].every(function (p) { return contaFecha(d, p); });
+    return { v: q === 'CPF' ? d.replace(/^(...)(...)(...)(..)$/, '$1.$2.$3-$4') : d.replace(/^(..)(...)(...)(....)(..)$/, '$1.$2.$3/$4-$5'), erro: certo ? '' : 'Os dígitos deste ' + q + ' não fecham.' };
+  }
   /**
    * «por causa de uma feira», «segundo o cliente»: ali não há número. Só cobra o «um» quando a conversa contou a mesma
    * coisa com outro número («um filho» × «dois filhos»).
@@ -189,7 +203,9 @@
         [].concat(p.q || []).map(limpaTexto).filter(Boolean).slice(0, 4).forEach(function (q) { var a = localiza(falas, q, ls, T); if (a && !parte.provas.some(function (b) { return b.fala === a.fala && b.b === a.b; })) parte.provas.push(a); });
         parte.registro = ls.indexOf(0) >= 0;
         if (!parte.provas.length) ls.filter(function (n) { return n > 0 && falas[n - 1]; }).slice(0, 2).forEach(function (n) { parte.provas.push(falaInteira(falas, n)); });
-        avalia(c, parte, falas, op, st); res.partes.push(parte);
+        var cads = parte.cel ? parte.cel.map(function (x, k) { return cadastro(c.colunas[k], x); }) : [cadastro(c.nome, parte.v)];
+        cads.forEach(function (q, k) { if (q && parte.cel) parte.cel[k] = q.v; else if (q) parte.v = q.v; });
+        avalia(c, parte, falas, op, st); cads.forEach(function (q) { if (q && q.erro) parte.avisos.push({ t: 'digito', x: q.erro + ' Algum número foi ouvido ou dito errado: ouça o trecho e corrija.' }); }); res.partes.push(parte);
       });
       if (c.tipo === 'opcao' && res.partes.length) {
         res.partes.forEach(function (p) { (String(p.v).match(/\d+/g) || []).forEach(function (n) { if (+n >= 1 && +n <= c.opcoes.length && res.marcas.indexOf(+n - 1) < 0) res.marcas.push(+n - 1); }); });
@@ -260,6 +276,19 @@
   function grafiaNova(de, para) {
     var ps = function (n) { return n.split(/\s+/).filter(norma); }, a = ps(de), b = ps(para);
     return a.length && a.every(function (w, i) { return b[i] && parecido(somDeNome(w), somDeNome(b[i])) >= 0.6; }) ? b.slice(0, a.length).join(' ') : null;
+  }
+  /**
+   * O que trocar nas outras respostas quando a pessoa corrige um nome: { pares: [[de, para]], mesmo }. «Marly Souza» → «Marli Souza» troca só
+   * «Marly». Pedaço de uma ou duas letras («IP Amarelo» → «Ipê Amarelo») vai com o vizinho: sozinho, ele também é sigla e artigo. Quando a conta
+   * de palavras não bate, troca o nome inteiro. mesmo = é o mesmo nome, escrito certo: vale no documento todo sem perguntar.
+   */
+  function paresDeNome(de, para) {
+    if (!de || !para || de === para) return { pares: [], mesmo: false }; var a = de.split(/\s+/), c = para.split(/\s+/), g = grafiaNova(de, para), b = a.length === c.length || !g ? c : g.split(/\s+/), o = [];
+    if (a.length === b.length) a.forEach(function (x, i) {
+      if (x === b[i] || !/^\p{Lu}/u.test(x)) return; var k = x.length > 2 || a.length < 2 ? i : i + 1 < a.length ? i + 1 : i - 1, p = Math.min(i, k), q = Math.max(i, k) + 1;
+      o[k === i ? 'push' : 'unshift']([a.slice(p, q).join(' '), b.slice(p, q).join(' ')]);
+    });
+    return { pares: o.length ? o : [[de, para]], mesmo: !!g && o.length > 0 };
   }
   /** A transcrição é registro do que foi dito: segue a grafia corrigida, nunca a troca de uma pessoa por outra. Muda as palavras no lugar e diz quantas. */
   function trocaNaFita(palavras, trocas, outros) {
@@ -332,11 +361,12 @@
   function alvosEm(c, p, texto) {
     if (c.tipo === 'nome') { var t = fatias(texto); return palavrasDeNome(p.v).filter(function (w) { return temNome(t, w); }).length; }
     if (c.tipo === 'email') return parecido(norma(p.v), norma(texto)) > 0.5 || norma(texto).indexOf(norma(p.v).slice(0, 5)) >= 0 ? 1 : 0;
+    if (/^(telefone|documento)$/.test(c.tipo)) { var d = digitos(p.v), q = digitos(texto); if (d.length > 5 && (q.indexOf(d) >= 0 || (d.length > 9 && q.indexOf(d.slice(2)) >= 0))) return 3; } // «12345678909» e «123.456.789-09» são o mesmo número
     var n = numeros(texto); return Object.keys(numeros(textoDaParte(p))).filter(function (k) { return n[k]; }).length;
   }
   function foco(c, p, pv, falas) {
-    var nomes = c.tipo === 'nome' ? palavrasDeNome(p.v) : [], alvo = numeros(textoDaParte(p)), m = null;
-    for (var n = pv.fala; n <= pv.falaF && m === null; n++) falas[n - 1].p.some(function (w) { if (w.i < pv.i - 0.01 || w.f > pv.f + 0.01) return false; if (nomes.some(function (x) { return temNome([norma(w.t)], x); }) || Object.keys(numeros(w.t)).some(function (k) { return alvo[k]; })) { m = (w.i + w.f) / 2; return true; } return false; });
+    var nomes = c.tipo === 'nome' ? palavrasDeNome(p.v) : [], alvo = numeros(textoDaParte(p)), corrido = /^(telefone|documento)$/.test(c.tipo) ? digitos(p.v) : '', m = null;
+    for (var n = pv.fala; n <= pv.falaF && m === null; n++) falas[n - 1].p.some(function (w) { if (w.i < pv.i - 0.01 || w.f > pv.f + 0.01) return false; if ((corrido && digitos(w.t).length > 2 && corrido.indexOf(digitos(w.t)) >= 0) || nomes.some(function (x) { return temNome([norma(w.t)], x); }) || Object.keys(numeros(w.t)).some(function (k) { return alvo[k]; })) { m = (w.i + w.f) / 2; return true; } return false; });
     return m === null ? (pv.i + pv.f) / 2 : m;
   }
   /** 'igual' | 'diferente' | 'inaudivel'. Só cobra o que a primeira transcrição pôs dentro do recorte. */
@@ -409,7 +439,7 @@
       usu: 'QUEM É QUEM: ' + quem + '\n\nDOCUMENTO:\n' + paras };
   }
   function pedidoMensagem(resumo, op) {
-    return { sis: 'Você escreve a mensagem que um profissional brasileiro manda ao cliente, pelo WhatsApp, logo depois de uma conversa. ' + DADO + ' Regras:\n1. Comece com «Olá, » e o primeiro nome do cliente. Tom cordial e direto, sem elogio e sem frase feita.\n2. Conteúdo, nesta ordem: o que ficou combinado na conversa (preço e condições, se foram ditos); o que o cliente ficou de fazer ou mandar, e até quando; o que o profissional ficou de fazer, e quando; por último, se faltou alguma informação que só o cliente tem, até 5 perguntas numeradas.\n3. De 4 a 12 linhas curtas, com uma linha em branco entre os blocos. Não reconte o caso nem os fatos sensíveis.\n4. Só o que foi dito: não prometa, não invente prazo nem preço, não calcule datas, não dê opinião jurídica, contábil ou técnica.\n5. Português do Brasil com todos os acentos. Sem negrito, sem emoji, sem travessão, sem assinatura.\nResponda só com JSON: {"mensagem":""}',
+    return { sis: 'Você escreve a mensagem que um profissional brasileiro manda ao cliente, pelo WhatsApp, logo depois de uma conversa. ' + DADO + ' Regras:\n1. Comece com «Olá, » e o primeiro nome do cliente. Tom cordial e direto, sem elogio e sem frase feita.\n2. Conteúdo, nesta ordem: o que ficou combinado na conversa (preço e condições, se foram ditos); o que o cliente ficou de fazer ou mandar, e até quando; o que o profissional ficou de fazer, e quando. Nenhuma pergunta aqui: elas vão à parte, em "perguntas".\n3. De 3 a 9 linhas curtas, com uma linha em branco entre os blocos. Não reconte o caso nem os fatos sensíveis.\n4. Só o que foi dito: não prometa, não invente prazo nem preço, não calcule datas, não dê opinião jurídica, contábil ou técnica.\n5. Português do Brasil com todos os acentos. Sem negrito, sem emoji, sem travessão, sem assinatura.\n6. "perguntas": UMA entrada para CADA item de «O QUE FALTOU PERGUNTAR», na mesma ordem, com "campo" igual ao da lista. "pergunta" é uma frase curta para o cliente responder, mesmo que ele tenha dito que manda depois. Fica "" só quando a resposta não é do cliente, e sim decisão ou serviço do profissional. Lista vazia se nada faltou.\nResponda só com JSON: {"mensagem":"","perguntas":[{"campo":"","pergunta":""}]}',
       usu: 'PROFISSIONAL: ' + (op.eu || '') + '\nCLIENTE: ' + (op.cliente || '') + '\n\nCONVERSA:\n' + (op.conversa || '') + '\n\nO QUE FICOU REGISTRADO NO DOCUMENTO:\n' + resumo + '\n\nO QUE FALTOU PERGUNTAR:\n' + (op.faltas && op.faltas.length ? op.faltas.map(function (f) { return '- ' + f; }).join('\n') : 'nada') };
   }
   var ESCUTA = 'Você ouve um recorte curto de uma conversa em português do Brasil e escreve EXATAMENTE o que se ouve, palavra por palavra, com números, datas e valores em algarismos. Não corrija, não resuma, não complete, não comente. O que não der para entender vira [inaudível]. Responda só com o texto ouvido.';
@@ -495,6 +525,10 @@
       }
       return Promise.all([um(), um(), um(), um(), um(), um()]).then(function () { if (erro && (erro.fatal || !certos)) throw erro; return o; });
     }
+    /** O Google conhece esta chave? A lista de modelos responde sem gastar nada. → '' (conhece, ou não deu para saber) ou o que está errado; `sim` diz qual dos dois. */
+    function reconhece(k) {
+      return op.limita(function () { return buscar(GOOGLE.slice(0, -1) + '?pageSize=1', { headers: { 'x-goog-api-key': k } }); }).then(function (r) { return r.ok ? { sim: true, erro: '' } : r.text().then(function (x) { var j = null; try { j = JSON.parse(x); } catch (e) { /* corpo que não é JSON */ } var e = erroGoogle({ s: r.status, j: j, x: x }); return { sim: false, erro: e.tipo === 'chave' ? e.message : '' }; }); }).catch(function () { return { sim: false, erro: '' }; });
+    }
     /**
      * A chave é de um projeto com faturamento? Primeiro um modelo comum diz se a chave funciona; depois um
      * modelo que não existe no plano grátis diz se há faturamento. Só a resposta dele prova «pago».
@@ -507,12 +541,12 @@
       }
       return google(LEVE, oi, { limite: 30000, voltas: 1, sinal: sinal }).then(vai, function (e) { if (e.tipo === 'modelo' || e.tipo === 'fora' || (e.tipo === 'cota' && !/crédito/.test(e.message))) return vai(); throw e; });
     }
-    return { json: json, escreve: escreve, transcreve: transcreve, escuta: escuta, conferePagamento: conferePagamento, gasto: gasto, zera: function () { gasto.usd = 0; gasto.pedidos = 0; gasto.semPreco = false; } };
+    return { json: json, escreve: escreve, transcreve: transcreve, escuta: escuta, conferePagamento: conferePagamento, reconhece: reconhece, gasto: gasto, zera: function () { gasto.usd = 0; gasto.pedidos = 0; gasto.semPreco = false; } };
   }
 
   return {
     cria: cria, TRANSCRITOR: TRANSCRITOR, SEGUNDO: SEGUNDO, LEVE: LEVE, ESCRITORES: ESCRITORES, PAGOS: PAGOS, PRECOS: PRECOS,
-    norma: norma, fatias: fatias, som: som, somDeNome: somDeNome, temNome: temNome, mesmoSom: mesmoSom, nomesOuvidos: nomesOuvidos, paraOuvirNomes: paraOuvirNomes, trocaNome: trocaNome, trocaNaFita: trocaNaFita, grafiaNova: grafiaNova, semIndices: semIndices, parecido: parecido, numeros: numeros, faltamNumeros: faltamNumeros, digitos: digitos, limpaTexto: limpaTexto, semAcentos: semAcentos, leJson: leJson, leTranscricao: leTranscricao,
+    norma: norma, fatias: fatias, som: som, somDeNome: somDeNome, temNome: temNome, mesmoSom: mesmoSom, nomesOuvidos: nomesOuvidos, paraOuvirNomes: paraOuvirNomes, trocaNome: trocaNome, trocaNaFita: trocaNaFita, grafiaNova: grafiaNova, paresDeNome: paresDeNome, cadastro: cadastro, semIndices: semIndices, parecido: parecido, numeros: numeros, faltamNumeros: faltamNumeros, digitos: digitos, limpaTexto: limpaTexto, semAcentos: semAcentos, leJson: leJson, leTranscricao: leTranscricao,
     emFalas: emFalas, linhas: linhas, relogio: relogio, localiza: localiza, falaInteira: falaInteira, confere: confere, avalia: avalia, textoDaParte: textoDaParte, paraOuvir: paraOuvir, comparaEscuta: comparaEscuta, dataRelativa: dataRelativa,
     pedidoModelo: pedidoModelo, pedidoPessoas: pedidoPessoas, pedidoPreencher: pedidoPreencher, pedidoConcordancia: pedidoConcordancia, pedidoMensagem: pedidoMensagem, trocaDeConcordancia: trocaDeConcordancia
   };

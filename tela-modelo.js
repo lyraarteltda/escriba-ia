@@ -90,7 +90,7 @@
   async function leModelo() {
     const eu = E.caso, m = E.modelo, doc = E.doc, esp = D.espacos(doc), ac = new AbortController(); let j = null; avisoModelo = null; if (E.corre) E.corre.ac.abort(); E.corre = { ac, nota: (t) => { const n = $('#mod-lendo .dica'); if (n) n.textContent = t; } };
     if (X.temChave()) {
-      const l = $('#mod-lendo'); l.textContent = ''; l.append(el('p', null, 'Lendo o seu documento para achar o que muda a cada cliente…'), el('p', { class: 'dica' }, 'Leva uns 20 segundos.'), botao('Parar e marcar eu mesmo', () => ac.abort(), { classe: 'btn btn-linha btn-menor' })); l.hidden = false; $('#mod-grade').hidden = true; $('#mod-usar').hidden = true;
+      const l = $('#mod-lendo'); l.textContent = ''; l.append(el('p', null, 'Lendo o seu documento para achar o que muda a cada cliente…'), el('p', { class: 'dica' }, 'Leva uns 20 segundos.'), botao('Parar e marcar eu mesmo', () => ac.abort(), { classe: 'btn btn-linha btn-menor' })); l.hidden = false; $('#mod-sub').textContent = 'O arquivo é «' + m.nome + '».'; $('#mod-grade').hidden = true; $('#mod-usar').hidden = true;
       try {
         const p = await X.plano(ac.signal); // um documento já preenchido traz dados de alguém: com chave gratuita ele não sai daqui
         if (p === 'gratis' || p === 'incerto') avisoModelo = { t: p === 'gratis' ? 'A sua chave é gratuita, e o documento pode ter dados de cliente: não mandei para o Google. Achei os espaços pela própria folha.' : 'Não consegui confirmar se a sua chave tem faturamento ativo, então não mandei o documento para o Google. Achei os espaços pela própria folha.' };
