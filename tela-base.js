@@ -33,7 +33,7 @@ window.Escriba = (function () {
   async function hash(bytes) { try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'sem-' + bytes.length + '-' + bytes[bytes.length >> 1]; } }
 
   // ───────────────────────── avisos e janelas
-  let tToast = 0; function toast(msg, ruim) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (ruim ? ' erro-toast' : ''); t.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => { t.hidden = true; }, ruim ? 8000 : 4500); }
+  let tToast = 0; function toast(msg, ruim, ms) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (ruim ? ' erro-toast' : ''); t.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => { t.hidden = true; }, ms || (ruim ? 8000 : 4500)); }
   let volta = null, aoFechar = null;
   function fechaDialogo(res) { const d = $('#dialogo'); if (d.hidden) return; d.hidden = true; $('#dialogo-corpo').textContent = ''; $('#dialogo-acoes').textContent = ''; const f = aoFechar, v = volta; aoFechar = volta = null; if (v && v.isConnected && !v.closest('[hidden]')) v.focus(); if (f) f(res); }
   /** Janela única: { titulo, corpo: [nós], acoes: [{rotulo, valor, classe, faz}] } → promessa com o valor do botão (ou undefined ao fechar). `faz` devolvendo false mantém aberta. */

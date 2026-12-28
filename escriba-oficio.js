@@ -153,6 +153,13 @@
     return null;
   }
 
+  /** Ninguém foi gravado conversando: só o profissional fala ('ditado') ou cada áudio traz uma voz só ('mensagens'). Duas vozes no mesmo áudio são uma conversa, e a resposta é ''. */
+  function semConversa(pessoas, falas) {
+    var por = {}, vozes = {}; (falas || []).forEach(function (f) { String(f.quem).split('|').forEach(function (q) { (por[f.arq || 0] = por[f.arq || 0] || {})[q] = 1; vozes[q] = 1; }); });
+    var v = Object.keys(vozes); if (!v.length) return ''; if (v.every(function (q) { return ((pessoas || {})[q] || {}).papel === 'profissional'; })) return 'ditado';
+    return Object.keys(por).every(function (a) { return Object.keys(por[a]).length === 1; }) ? 'mensagens' : '';
+  }
+
   // ───────────────────────── 3. preencher
   function linhaZero(r) {
     var d = r.quando instanceof Date ? r.quando : new Date(r.quando), sem = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'][d.getDay()];
@@ -271,11 +278,11 @@
   }
   /** Anexo: a transcrição com quem falou e quando, a autorização da gravação e as respostas com o segundo de cada uma. */
   function anexo(c) {
-    var b = [{ t: 'titulo', x: 'Transcrição da conversa' }, { t: 'meta', x: 'Documento: ' + c.nome }, { t: 'meta', x: 'Data: ' + dataBr(new Date(c.registro.quando)) + (c.registro.semHora ? '' : ', ' + hora(new Date(c.registro.quando))) + ' · Duração: ' + I.relogio(c.registro.dur || 0) }, { t: 'meta', x: 'Participantes: ' + Object.keys(c.pessoas).map(function (q) { return rotulo(c.pessoas, q); }).join(', ') }];
+    var b = [{ t: 'titulo', x: c.ditado ? 'Transcrição do ditado' : 'Transcrição da conversa' }, { t: 'meta', x: 'Documento: ' + c.nome }, { t: 'meta', x: 'Data: ' + dataBr(new Date(c.registro.quando)) + (c.registro.semHora ? '' : ', ' + hora(new Date(c.registro.quando))) + ' · Duração: ' + I.relogio(c.registro.dur || 0) }, { t: 'meta', x: 'Participantes: ' + Object.keys(c.pessoas).map(function (q) { return rotulo(c.pessoas, q); }).join(', ') }];
     if (c.ensaio) b.push({ t: 'meta', x: 'ENSAIO: conversa fictícia, sem valor de registro.' });
     b.push({ t: 'secao', x: 'Autorização da gravação' }, { t: 'p', x: c.autorizacao && !c.autorizacao.nega ? 'Dita aos ' + I.relogio(c.autorizacao.i) + ', por ' + rotulo(c.pessoas, c.autorizacao.quem) + ': «' + c.autorizacao.texto + '»' : c.autorizacaoEscrita || 'Não localizada na gravação.' });
     b.push({ t: 'secao', x: 'De onde saiu cada informação' }); perguntas(c.campos).forEach(function (f) { var r = c.respostas[f.id]; if (!r || !r.partes.length) return; var h = []; r.partes.forEach(function (p) { p.provas.forEach(function (x) { var s = I.relogio(x.i); if (h.indexOf(s) < 0) h.push(s); }); }); b.push({ t: 'p', x: f.nome + ': ' + (h.length ? h.slice(0, 8).join(', ') : r.status === 'registro' ? 'dados do registro' : r.status === 'fixo' ? 'dados do profissional' : 'escrito pelo profissional') }); });
-    b.push({ t: 'secao', x: 'Conversa' }); c.falas.forEach(function (f) { b.push({ t: 'fala', hora: I.relogio(f.i), quem: rotulo(c.pessoas, f.quem), x: f.texto }); });
+    b.push({ t: 'secao', x: c.ditado ? 'Ditado' : 'Conversa' }); c.falas.forEach(function (f) { b.push({ t: 'fala', hora: I.relogio(f.i), quem: rotulo(c.pessoas, f.quem), x: f.texto }); });
     b.push({ t: 'meta', x: 'Transcrição automática feita por inteligência artificial. Pode conter erros.' });
     return D.novo(b, { titulo: 'Transcrição · ' + c.nome });
   }
@@ -290,5 +297,5 @@
     return o.sort(function (a, b) { return a.g - b.g; });
   }
 
-  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, vozes: vozes, mudaVoz: mudaVoz, semDono: semDono, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, FALTA_CONFIRMAR: FALTA_CONFIRMAR, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
+  return { transcreve: transcreve, porArquivo: porArquivo, pessoas: pessoas, vozes: vozes, mudaVoz: mudaVoz, semDono: semDono, rotulo: rotulo, paraIA: paraIA, autorizacao: autorizacao, semConversa: semConversa, linhaZero: linhaZero, dataBr: dataBr, hora: hora, perguntas: perguntas, chave: chave, preenche: preenche, escuta: escuta, concordancia: concordancia, antigos: antigos, resumo: resumo, FALTA_CONFIRMAR: FALTA_CONFIRMAR, faltas: faltas, foraDaMensagem: foraDaMensagem, mensagem: mensagem, anexo: anexo, ouvidos: ouvidos, pendencias: pendencias, nomeDoCliente: nomeDoCliente, PAPEL: PAPEL };
 });

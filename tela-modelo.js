@@ -10,10 +10,12 @@
   const COM = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
   // ───────────────────────── o exemplo
-  let pExemplo = null, pProntos = null; const busca = async (u, como) => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return como === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer()); };
+  let pExemplo = null, pProntos = null; const busca = async (u, como, seg) => { const r = await fetch(u, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout((seg || 30) * 1000) } : undefined); if (!r.ok) throw new Error(u + ' ' + r.status); return como === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer()); };
+  /** Rede lenta: depois de 1 segundo diz o que está abrindo, e o aviso sai quando abre. Com o limite do busca(), nenhum botão fica morto sem explicação. */
+  const abrindo = async (p, t) => { const r = setTimeout(() => X.toast(t, false, 120000), 1000); try { return await p; } finally { clearTimeout(r); const a = $('#toast'); if (a.textContent === t) a.hidden = true; } };
   const deBase64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const exemplo = () => pExemplo || (pExemplo = busca('exemplo/registro.json', 'json').then((r) => { r.mix = deBase64(r.env); return r; }).catch((e) => { pExemplo = null; throw e; }));
-  let mp3Ex = null; const somDoExemplo = async () => mp3Ex || (mp3Ex = await busca('exemplo/conversa.mp3'));
+  let mp3Ex = null; const somDoExemplo = async () => mp3Ex || (mp3Ex = await busca('exemplo/conversa.mp3', '', 90));
   function prancha(cvTraco, cvFios, leituras, mix, dur, alvos) {
     if (!cvTraco.clientWidth) return; T.desenha(cvTraco, { env: mix, dur, linhas: 1, borda: true, marcas: leituras });
     if (!cvFios.clientWidth) return; const r0 = cvFios.getBoundingClientRect(); T.fios(cvFios, leituras.map((l, k) => { const a = alvos[k].getBoundingClientRect(); return [((l.i + l.f) / 2) / dur * r0.width, a.left - r0.left + 1]; }));
@@ -26,11 +28,11 @@
   }
   async function abreExemplo() {
     const eu = E.caso; try {
-      const [r, mp3, ms] = await Promise.all([exemplo(), somDoExemplo(), prontos()]), m = await montaPronto(ms.filter((x) => x.id === r.modelo)[0]); if (eu !== E.caso) return;
+      const [r, mp3, ms] = await abrindo(Promise.all([exemplo(), somDoExemplo(), prontos()]), 'Abrindo o exemplo…'), m = await abrindo(montaPronto(ms.filter((x) => x.id === r.modelo)[0]), 'Abrindo o exemplo…'); if (eu !== E.caso || E.vista !== 'inicio') return;
       m.fixos = {}; O.perguntas(m.campos).forEach((c) => { const x = r.respostas[c.id]; if (c.quem === 'profissional' && x && x.partes.length) m.fixos[X.chaveDe(c.nome)] = x.partes[0].v; });
       const c = { id: 'exemplo', exemplo: true, criado: Date.now(), etapa: 'conferindo', modelo: m, registro: Object.assign({ dur: r.registro.dur }, r.registro), autoriza: 'fala', arquivos: null, mix: r.mix, palavras: r.palavras.map((w) => ({ t: w[0], i: w[1], f: w[2], quem: w[3], arq: 0 })), pessoas: JSON.parse(JSON.stringify(r.pessoas)), respostas: JSON.parse(JSON.stringify(r.respostas)), ajustes: [], mensagem: { texto: r.mensagem, avisos: [] }, feitas: {} };
       E.modelo = null; await X.abreConversa(c, { mp3, mix: r.mix }); c.mensagem.base = O.resumo(m.campos, c.respostas); X.vai('confere', { topo: true });
-    } catch (e) { X.toast('O exemplo não carregou. Recarregue a página e tente de novo.', true); }
+    } catch (e) { X.toast('O exemplo não carregou. Confira a internet e tente de novo.', true); }
   }
 
   // ───────────────────────── os modelos
@@ -40,13 +42,15 @@
     const bytes = await busca('modelos/' + M.arquivo), doc = await D.abre(bytes), esp = D.espacos(doc), j = D.mapa(doc, esp, { documento: M.nome, espacos: esp.map((e) => Object.assign({ id: e.id, faz: 'campo', nome: e.rotulo }, M.campos[e.rotulo] || {})) });
     return { id: 'pronto-' + M.id, nome: M.nome, arquivo: M.arquivo, bytes, campos: j.campos, fixos: {}, criado: Date.now() };
   }
+  /** Quem saiu do início enquanto o modelo vinha não é puxado de volta. */
+  async function comPronto(M, faz) { const eu = E.caso; try { const m = await abrindo(montaPronto(M), 'Abrindo o modelo…'); if (eu === E.caso && E.vista === 'inicio') await faz(m); } catch (e) { X.toast('Este modelo não carregou. Confira a internet e tente de novo.', true); } }
   const quantos = (m) => pl(O.perguntas(m.campos).length, 'campo', 'campos');
   async function listas() {
     const eu = E.caso, [meus, regs] = await Promise.all([K.lista('modelos'), K.lista('registros')]); if (eu !== E.caso || E.vista !== 'inicio') return;
     const cx = $('#meus-modelos'); cx.textContent = ''; meus.sort((a, b) => (b.mexido || 0) - (a.mexido || 0)).forEach((m) => cx.append(el('article', { class: 'cartao' }, el('h3', null, m.nome), el('p', null, quantos(m)), el('div', { class: 'acoes' }, botao('Usar', () => novaConversa(m), { classe: 'btn btn-menor', aria: 'Usar o modelo ' + m.nome }), botao('Ajustar', () => abreModelo(m), { classe: 'elo', aria: 'Ajustar o modelo ' + m.nome }), botao('Apagar', () => apagaModelo(m), { classe: 'elo', aria: 'Apagar o modelo ' + m.nome }))))); cx.hidden = !meus.length;
-    const tem = new Set(meus.map((m) => m.id)), pr = $('#prontos');
-    try { const ms = await prontos(); if (eu !== E.caso) return; pr.textContent = ''; ms.filter((M) => !tem.has('pronto-' + M.id)).forEach((M) => pr.append(el('article', { class: 'cartao' }, el('h3', null, M.nome), el('p', null, M.para), el('div', { class: 'acoes' }, botao('Usar', async (b) => { b.disabled = true; try { await novaConversa(await montaPronto(M)); } catch (e) { X.toast('Este modelo não carregou. Tente de novo.', true); } b.disabled = false; }, { classe: 'btn btn-menor', aria: 'Usar o modelo ' + M.nome }), botao('Ver a folha', async () => { try { await abreModelo(await montaPronto(M)); } catch (e) { X.toast('Este modelo não carregou. Tente de novo.', true); } }, { classe: 'elo', aria: 'Ver a folha do modelo ' + M.nome }))))); } catch (e) { pr.textContent = ''; pr.append(el('p', { class: 'dica' }, 'Os modelos prontos não carregaram. Recarregue a página.')); }
-    $$('#v-inicio h3')[0].hidden = !pr.childElementCount; conversas(regs);
+    conversas(regs); const tem = new Set(meus.map((m) => m.id)), pr = $('#prontos'); // o que é do membro está neste navegador: não espera a rede
+    try { const ms = await prontos(); if (eu !== E.caso) return; pr.textContent = ''; ms.filter((M) => !tem.has('pronto-' + M.id)).forEach((M) => pr.append(el('article', { class: 'cartao' }, el('h3', null, M.nome), el('p', null, M.para), el('div', { class: 'acoes' }, botao('Usar', async (b) => { b.disabled = true; await comPronto(M, novaConversa); b.disabled = false; }, { classe: 'btn btn-menor', aria: 'Usar o modelo ' + M.nome }), botao('Ver a folha', () => comPronto(M, abreModelo), { classe: 'elo', aria: 'Ver a folha do modelo ' + M.nome }))))); } catch (e) { if (eu !== E.caso) return; pr.textContent = ''; pr.append(el('p', { class: 'dica' }, 'Os modelos prontos não carregaram. ', botao('Tentar de novo', () => { pr.textContent = ''; listas(); }, { classe: 'elo' }))); }
+    $$('#v-inicio h3')[0].hidden = !pr.childElementCount;
   }
   const NOMES_ETAPA = { antes: 'Falta gravar', gravando: 'Gravação interrompida', gravada: 'Falta preencher' };
   function conversas(regs) {
@@ -147,7 +151,7 @@
     const v = await X.dialogo({ titulo: 'Escrever a lista de campos', corpo: [el('div', { class: 'form-group' }, el('label', { for: 'dig-nome' }, 'Nome do documento'), nome), el('div', { class: 'form-group' }, el('label', { for: 'dig-linhas' }, 'Um campo por linha'), linhas), er], acoes: [{ rotulo: 'Montar o documento', valor: true, faz: () => { if (!linhas.value.trim()) { er.textContent = 'Escreva pelo menos um campo.'; linhas.focus(); return false; } } }, { rotulo: 'Cancelar', valor: false, classe: 'btn-linha' }] }); if (!v) return;
     const nm = nome.value.trim() || 'Meu documento', ls = linhas.value.split('\n').map((x) => x.replace(/^[\s•\-–\d.)]+/, '').replace(/[:\s_]+$/, '').trim()).filter(Boolean).slice(0, 60), LONGO = /descri|relat|resumo|objetiv|hist[oó]ric|observa|problema|necessidade|procura|dor|situa|expectativa|combinad/i;
     const bytes = await D.novo([{ t: 'titulo', x: nm }].concat(ls.map((x) => ({ t: 'campo', x, longo: LONGO.test(x) }))), { titulo: nm }), doc = await D.abre(bytes), r = D.mapa(doc, D.espacos(doc), null);
-    r.campos.forEach((c) => { if (c.uso !== 'campo') c.uso = 'campo'; if (c.tipo === 'texto' && /^nome|cliente$|contratante$/i.test(c.nome)) c.tipo = 'nome'; }); E.conv = null; E.modelo = { id: X.novoId(), nome: nm, arquivo: nm + '.docx', bytes, campos: r.campos, fixos: {}, criado: Date.now(), hash: await X.hash(bytes) }; E.doc = doc; avisoModelo = null; await guardaModelo(); X.vai('modelo', { topo: true });
+    r.campos.forEach((c) => { c.uso = 'campo'; }); E.conv = null; E.modelo = { id: X.novoId(), nome: nm, arquivo: nm + '.docx', bytes, campos: r.campos, fixos: {}, criado: Date.now(), hash: await X.hash(bytes) }; E.doc = doc; avisoModelo = null; await guardaModelo(); X.vai('modelo', { topo: true });
   }
 
   X.ligaModelo = () => {
